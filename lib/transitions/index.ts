@@ -46,6 +46,13 @@ export type { PixelateProps } from './presentations/pixelate';
 export { checkerboard } from './presentations/checkerboard';
 export type { CheckerboardProps, CheckerboardPattern } from './presentations/checkerboard';
 
+// Motion-design transitions (color flood hand-off, whip pan with directional blur)
+export { colorFlood } from './presentations/color-flood';
+export type { ColorFloodProps } from './presentations/color-flood';
+
+export { whipPan } from './presentations/whip-pan';
+export type { WhipPanProps } from './presentations/whip-pan';
+
 // Official transitions (slide, fade, wipe, flip) and timing functions
 // (linearTiming, springTiming, TransitionSeries) should be imported directly
 // from '@remotion/transitions' in your project — not re-exported from here.

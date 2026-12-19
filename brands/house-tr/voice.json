@@ -1,0 +1,20 @@
+{
+  "voiceId": "e9a1KJ0kRpwPORrz92UT",
+  "description": "House voice: Atakan (Turkish, Istanbul accent, ElevenLabs library voice; API use needs a paid ElevenLabs plan). Rules migrated from claude-remotion-skill / claude-motion-design CLAUDE.md: eleven_v4, no voice_settings (the voice reads with its own stored settings), mp3_44100_128.",
+  "model": "eleven_v4",
+  "voiceSettings": "stored",
+  "outputFormat": "mp3_44100_128",
+  "notes": [
+    "Do not go back to eleven_multilingual_v2 / stability 0.85: it produced flat, robotic Turkish.",
+    "Write narration as spoken Turkish in full sentences; keep on-screen slogans and narration text separate.",
+    "Credits: test with one short sentence and one voice; never try the same text with several voices.",
+    "Free fallback without credits: tools/edge_voice.py (tr-TR-EmelNeural / tr-TR-AhmetNeural)."
+  ],
+  "qwen3": {
+    "speaker": "Ryan",
+    "language": "Turkish",
+    "tone": "",
+    "instruct": "",
+    "clone": null
+  }
+}
