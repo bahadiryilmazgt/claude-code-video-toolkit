@@ -89,4 +89,10 @@ export interface FilmConfig {
   beat?: { bpm: number; offset?: number; beatsPerBar?: number } | { map: BeatMap } | null;
   /** Move every transition midpoint onto the nearest beat (needs `beat`) */
   snapCutsToBeats?: boolean;
+  /**
+   * Total length in seconds. When set, the last scene ends exactly here, so moving cuts
+   * onto beats redistributes time between scenes instead of changing the film's length
+   * (platform limits, a music bed of fixed length). Omit to derive the length from the scenes.
+   */
+  durationSeconds?: number;
 }

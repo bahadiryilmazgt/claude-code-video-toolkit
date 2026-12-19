@@ -278,6 +278,11 @@ async function renderFrames(s, opts, job) {
   return { captures, staticFrames, captureSeconds: (Date.now() - t0) / 1000, errors, ext, workers };
 }
 
+function audioCodec(file) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', file], { encoding: 'utf8' });
+  return (r.stdout || '').trim();
+}
+
 function encode(job, meta, out, audio) {
   const sub = job.subframes;
   const fps = job.fps;
@@ -288,7 +293,10 @@ function encode(job, meta, out, audio) {
   const args = ['-framerate', String(fps * sub), '-i', path.join(job.dir, `s_%06d.${job.ext}`)];
   if (audio) args.push('-i', audio);
   args.push('-vf', vf.join(','), '-r', String(fps), '-map', '0:v:0');
-  if (audio) args.push('-map', '1:a:0', '-c:a', 'aac', '-b:a', '256k', '-t', String((job.to - job.from) / fps));
+  // An AAC mix (audio_mix.py's .m4a) is copied: a second AAC pass loses quality and lifts the
+  // true peak over the master's ceiling; ffmpeg keeps its encoder-delay edit list, so it stays in sync.
+  if (audio) args.push('-map', '1:a:0', ...(audioCodec(audio) === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '256k']),
+    '-t', String((job.to - job.from) / fps));
   args.push('-c:v', 'libx264', '-crf', String(job.crf), '-preset', job.preset, '-pix_fmt', 'yuv420p',
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
     '-movflags', '+faststart', out);

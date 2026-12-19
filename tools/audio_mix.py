@@ -319,8 +319,13 @@ def master(raw_wav: Path, out: Path, lufs: float, tp: float, max_iter: int = 3) 
 
 def mux(video: Path, audio: Path, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
+    # An AAC mix is copied (no second lossy pass; ffmpeg keeps its encoder-delay edit list,
+    # so the audio stays sample-aligned); anything else is encoded once here.
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name",
+                            "-of", "csv=p=0", str(audio)], capture_output=True, text=True)
+    acodec = ["copy"] if probe.stdout.strip() == "aac" else ["aac", "-b:a", "256k"]
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(video), "-i", str(audio),
-                    "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k",
+                    "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", *acodec,
                     "-shortest", "-movflags", "+faststart", str(out)], check=True)
 
 

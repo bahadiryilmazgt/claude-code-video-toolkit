@@ -300,13 +300,14 @@ def track(sr: int, rng: np.random.Generator, bpm: float, bars: int, drop_bar: in
     buf[-tail:] *= np.linspace(1, 0, tail) ** 1.3
     buf = buf / (np.max(np.abs(buf)) or 1.0) * 0.89
     stereo = np.stack([buf, buf], axis=1)
-    downbeats = [b for k, b in enumerate(beats) if k % beats_per_bar == 0]
+    # a negative offset is a pickup: the bed starts mid-bar, beats before 0 s are not in the file
+    downbeats = [b for k, b in enumerate(beats) if k % beats_per_bar == 0 and b >= -1e-6]
     grid = {
         "bpm": bpm,
         "beatPeriod": period,
         "beatsPerBar": beats_per_bar,
         "offset": offset,
-        "beats": [round(b, 6) for b in beats],
+        "beats": [round(b, 6) for b in beats if b >= -1e-6],
         "downbeats": [round(b, 6) for b in downbeats],
         "drop": round(drop_t, 6) if drop_t is not None else None,
         "duration": round(total, 6),
@@ -380,10 +381,11 @@ def main(argv: list[str] | None = None) -> int:
         period = 60.0 / a.bpm
         bar_len = bpb * period
         drop_bar = max(1, int(a.drop_at // bar_len)) if drop_bar is None else drop_bar
-        offset = a.drop_at - drop_bar * bar_len
-        if offset < 0:
-            print("Error: --drop-at is earlier than --drop-bar allows at this BPM", file=sys.stderr)
+        if a.drop_at < 0:
+            print("Error: --drop-at must be >= 0", file=sys.stderr)
             return 1
+        # a drop earlier than drop_bar whole bars makes the bed start mid-bar (a pickup)
+        offset = a.drop_at - drop_bar * bar_len
     x, grid = track(a.sr, rng, a.bpm, a.bars, drop_bar, a.style, a.root, a.mode, bpb, offset, a.duration)
     out = Path(a.out)
     r = write_wav(out, x, a.sr)

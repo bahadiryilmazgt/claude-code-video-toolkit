@@ -124,3 +124,6 @@ tools/.bin/
 tests/integration/.out/
 # html_render.mjs capture scratch (removed after encode unless --keep)
 **/out/.*.frames-*/
+
+# Integration test projects (tests/integration/*/run_test_*.py)
+.test-projects/

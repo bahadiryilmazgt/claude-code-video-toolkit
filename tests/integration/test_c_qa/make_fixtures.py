@@ -199,6 +199,37 @@ def main() -> int:
     still = [BG.copy() for _ in range(n)]
     add("clean_static", still, bed, {"errors": 0, "warnings": 0}, [], "a held title card (stationary scene)")
 
+    # a stat card: a big 7-segment counter easing out to 150 (fast multi-digit changes, then
+    # sparse ticks that repeat frames irregularly; 146-147-147-148 reads like a two-frame
+    # flash in pixel terms because 6 and 8 differ by one segment), a caption fading in
+    # elsewhere, and sparse low-amplitude grain like Remotion's FilmGrain (d ~ 0.07)
+    segs = {0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "acdefg", 7: "abc", 8: "abcdefg", 9: "abcdfg"}
+
+    def digit(img, x0, y0, v, w=86, h=160, th=18, col=(240, 240, 245)):
+        r = {"a": (x0, y0, w, th), "d": (x0, y0 + h - th, w, th), "g": (x0, y0 + h // 2 - th // 2, w, th),
+             "f": (x0, y0, th, h // 2), "b": (x0 + w - th, y0, th, h // 2), "e": (x0, y0 + h // 2, th, h // 2),
+             "c": (x0 + w - th, y0 + h // 2, th, h // 2)}
+        for sname in segs[v]:
+            x, y, ww, hh = r[sname]
+            img[y:y + hh, x:x + ww] = col
+
+    rng = np.random.default_rng(7)
+    counter = []
+    for i in range(n):
+        tt = i / FPS
+        f = BG.copy()
+        v = int(round(150 * (1 - (1 - min(1.0, tt / 2.6)) ** 4)))
+        for k, ch in enumerate(f"{v:3d}"):
+            if ch != " ":
+                digit(f, 34 + k * 100, 220, int(ch))
+        cap = min(1.0, max(0.0, (tt - 1.8) / 1.6))  # slow caption fade, 1.8-3.4 s
+        f[440:460, 40:300] = f[440:460, 40:300] * (1 - cap) + np.array([170, 170, 190], np.float32) * cap
+        g = (rng.random((H // 8 + 1, W // 8 + 1)) < 0.01) * rng.choice([-3.0, 3.0], (H // 8 + 1, W // 8 + 1))
+        f += np.kron(g, np.ones((8, 8)))[:H, :W, None]  # grain: new every frame
+        counter.append(np.clip(f, 0, 255))
+    add("clean_counter_grain", counter, bed, {"errors": 0, "warnings": 0}, [],
+        "counter easing out (stepped ticks) while a caption fades in, with per-frame grain")
+
     # --- defects -----------------------------------------------------------------
     blk = [f.copy() for f in clean]
     blk[60] = np.zeros((H, W, 3), np.float32)

@@ -11,7 +11,9 @@ import { brandTheme } from './brand';
 import motionOverrides from './brand-motion.json';
 
 export const theme: Theme = brandTheme;
-export const motionTokens = createMotionTokens(motionOverrides as Parameters<typeof createMotionTokens>[0]);
+// JSON imports type arrays as number[], not the [x1, y1, x2, y2] tuples the tokens use:
+// go through unknown (createMotionTokens validates nothing; tokens.json documents the shape).
+export const motionTokens = createMotionTokens(motionOverrides as unknown as Parameters<typeof createMotionTokens>[0]);
 
 const luminance = (hex: string) => {
   const m = hex.replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);

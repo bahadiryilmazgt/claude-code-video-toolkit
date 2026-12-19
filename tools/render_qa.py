@@ -54,6 +54,10 @@ FREEZE_EPS = 0.08       # mean abs diff below this = same picture
 POP_RATIO = 3.0         # a diff this many times its neighbours is a discontinuity
 POP_MIN = 2.0           # ...and at least this big
 FLASH_MIN = 2.0
+CHANGE_LEVEL = 6.0      # a pixel "changed" between frames when its luma moves more than this
+NOISE_AREA = 0.0005     # changes spread over less than this fraction of pixels = grain/encoder noise
+LOCAL_OVERLAP = 0.2     # a jump whose changed area barely touches what moved next to it is a state change
+IN_PLACE = 0.8          # a change this much inside what changed in the last frames = content changing in place
 FLASH_SKIP_RATIO = 0.35  # frames either side of a flash look alike
 CLIP_LEVEL = 0.999
 CLIP_RUN = 3            # consecutive samples at full scale = a clip
@@ -256,6 +260,46 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
     p95 = np.percentile(fr.reshape(n, -1), 95, axis=1)
     d = np.zeros(n)
     d[1:] = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2))  # d[i] = |f[i] - f[i-1]|
+    area = np.zeros(n)
+    area[1:] = (np.abs(np.diff(fr, axis=0)) > CHANGE_LEVEL).mean(axis=(1, 2))  # fraction of pixels that changed
+
+    _changed: dict[int, np.ndarray] = {}
+
+    def changed(i: int) -> np.ndarray:
+        """Pixels that changed from frame i-1 to i, grown by 2 px (at analysis size)."""
+        if i not in _changed:
+            m = np.abs(fr[i] - fr[i - 1]) > CHANGE_LEVEL
+            g = m.copy()
+            for dy, dx in ((-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+                g |= np.roll(np.roll(m, dy, axis=0), dx, axis=1)
+            _changed[i] = g
+        return _changed[i]
+
+    def in_place(i: int, back: int = 6) -> bool:
+        """The change at frame i lands where things already changed in the last `back` frames:
+        content swapping in place (counter digits, ticker, typing), not an element moving into
+        new territory, which is what a pop or a stutter of a MOVING element looks like."""
+        mi = changed(i)
+        if not mi.any() or i < 2:
+            return False
+        terr = np.zeros_like(mi)
+        for j in range(max(1, i - back), i):
+            terr |= changed(j)
+        return float((mi & terr).sum()) / float(mi.sum()) >= IN_PLACE
+
+    # the same picture: no difference, or only grain/encoder noise (tiny changes spread thin;
+    # per-frame film grain alone sits right at FREEZE_EPS and would make holds flicker in and out)
+    same = np.zeros(n, dtype=bool)
+    same[1:] = (d[1:] < FREEZE_EPS) | ((area[1:] < NOISE_AREA) & (d[1:] < 3 * FREEZE_EPS))
+
+    def stepped_in_place(first: int, last: int) -> bool:
+        """Frames first..last look like a flash, but they are a local, in-place change in a
+        region that keeps stepping (repeated frames nearby): a counter showing 146-147-148."""
+        if area[first] > 0.1 or not in_place(first):
+            return False
+        lo, hi = max(1, first - 6), min(n, last + 8)
+        repeats = int(same[lo:hi].sum()) - int(same[first:last + 2].sum())
+        return repeats >= 2
     moving = d[1:][d[1:] > FREEZE_EPS]
     med_motion = float(np.median(moving)) if len(moving) else 0.0
     stats = {"frames": n, "meanLuma": round(float(mean.mean()), 1), "medianMotion": round(med_motion, 3),
@@ -304,6 +348,7 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
 
     # --- one- and two-frame flashes (n differs from both neighbours while they match each other)
     flash_frames: set[int] = set()
+    stepped_changes: list[float] = []
     for i in range(1, n - 1):
         a1, b1 = d[i], d[i + 1]
         skip = float(np.abs(fr[i + 1] - fr[i - 1]).mean())
@@ -314,6 +359,8 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
                 continue  # already reported as a black frame
             if near(i, flashes_ok):
                 rep.add("info", "visual", f"declared {kind} flash", frame=i, time=t(i))
+            elif stepped_in_place(i, i):
+                stepped_changes.append(t(i))
             else:
                 rep.add("error", "visual", f"single-frame {kind} flash (frame differs from both neighbours, which match)",
                         frame=i, time=t(i), diff=round(min(a1, b1), 2), neighbourMatch=round(skip, 2))
@@ -330,12 +377,24 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
                 continue
             if near(i, flashes_ok):
                 rep.add("info", "visual", "declared two-frame flash", frame=i, time=t(i))
+            elif stepped_in_place(i, i + 1):
+                stepped_changes.append(t(i))
             else:
                 rep.add("error", "visual", "two-frame flash (2 frames differ from the matching frames around them)",
                         frame=i, time=t(i), diff=round(min(a1, b1), 2))
                 evidence.append(i)
                 stats["flashes"] += 1
             flash_frames.update((i, i + 1))
+
+    def local_change(i: int) -> bool:
+        mi = changed(i)
+        if not mi.any():
+            return False
+        around = np.zeros_like(mi)
+        for j in (i - 2, i - 1, i + 1, i + 2):
+            if 1 <= j < n:
+                around |= changed(j)
+        return float((mi & around).sum()) / float(mi.sum()) < LOCAL_OVERLAP
 
     # --- pops vs cuts
     detected_cuts = []
@@ -356,6 +415,10 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
             # nothing moves on either side: an instant state change on a still picture
             # (counter tick, text swap, UI toggle, hit), not motion that skipped a step
             instant.append(t(i))
+        elif local_change(i) or in_place(i):
+            # what jumped was not moving: the frames around it change elsewhere (a caption
+            # fading in while a counter ticks). A pop is a MOVING element skipping ahead.
+            instant.append(t(i))
         else:
             rep.add("warning", "visual", "animation pop: the picture jumps in one frame while nearby frames move smoothly",
                     frame=i, time=t(i), diff=round(float(d[i]), 2), neighbours=round(float(nb), 2), correlation=round(corr, 3))
@@ -363,8 +426,11 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
             stats["pops"] += 1
     stats["cuts"] = detected_cuts
     stats["instantChanges"] = len(instant)
+    if stepped_changes:
+        rep.add("info", "visual", f"{len(stepped_changes)} stepped in-place change(s) that look like a flash in pixel terms "
+                f"(counter digits returning to a similar shape) at {', '.join(f'{x:.2f}s' for x in stepped_changes[:8])}")
     if instant:
-        rep.add("info", "visual", f"{len(instant)} instant change(s) on a still picture (counter ticks, text swaps, hits) at "
+        rep.add("info", "visual", f"{len(instant)} instant change(s) of still elements (counter ticks, text swaps, hits) at "
                 + ", ".join(f"{x:.2f}s" for x in instant[:12]))
     undeclared = [c for c in detected_cuts if not any(abs(c - x) <= 1.5 / fps for x in cuts)]
     if detected_cuts:
@@ -375,8 +441,6 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
             rep.add("info", "visual", f"declared cut at {c:.2f}s not visible as a hard cut (soft transition?)", time=c)
 
     # --- frozen sequences and duplicate-frame stutter
-    same = np.zeros(n, dtype=bool)
-    same[1:] = d[1:] < FREEZE_EPS
     if same[1:].all():
         rep.add("info", "visual", "the whole video is one still picture")
     else:
@@ -412,7 +476,8 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
                 stepped.append(t(a0))
                 continue
             if length <= 2:
-                if abrupt and repeats >= 2:
+                if abrupt and (repeats >= 2 or (b0 + 1 < n and in_place(b0 + 1, back=8))):
+                    # the motion around the repeat is content changing in place: stepped, not a stutter
                     stepped.append(t(a0))
                 elif abrupt:
                     stats["duplicates"] += 1

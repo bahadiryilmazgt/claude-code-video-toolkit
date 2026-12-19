@@ -204,6 +204,11 @@ def cmd_new(a: argparse.Namespace) -> int:
         print(f"Error: template '{template}' not found in templates/ "
               f"(have: {', '.join(sorted(t.name for t in TEMPLATES.iterdir() if t.is_dir()))})", file=sys.stderr)
         return 1
+    if template and (TEMPLATES / template / "package.json").exists() and base.resolve().parent != ROOT:
+        print(f"Error: Remotion templates import the shared lib/ as ../../lib, so their projects must sit one "
+              f"folder below the toolkit root ({ROOT}/<folder>/<name>, e.g. projects/). "
+              f"--base {base} is not; use the default projects/ or another top-level folder.", file=sys.stderr)
+        return 1
     if template:
         shutil.copytree(TEMPLATES / template, p, ignore=COPY_IGNORE)
     else:

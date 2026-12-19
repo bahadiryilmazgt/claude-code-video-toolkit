@@ -58,12 +58,22 @@ export function buildTimeline(film: FilmConfig, fps: number, beat: BeatGrid | nu
       starts[i] = Math.max(starts[i - 1] + tf[i] + 1, Math.round(snapped * fps - tf[i] / 2));
     }
   }
+  // film.durationSeconds pins the end: the last scene absorbs whatever snapping moved
+  const pinned = film.durationSeconds ? Math.round(film.durationSeconds * fps) : null;
+  if (pinned !== null && pinned <= starts[n - 1] + tf[n - 1]) {
+    throw new Error(
+      `film.durationSeconds (${film.durationSeconds}s) ends before the last scene's transition finishes ` +
+        `(frame ${starts[n - 1] + tf[n - 1]}): lengthen it or shorten the scenes before it`,
+    );
+  }
   const scenes: TimelineScene[] = starts.map((s, i) => {
-    const end = i < n - 1 ? starts[i + 1] + tf[i + 1] : s + Math.round(film.scenes[i].durationSeconds * fps);
+    const end =
+      i < n - 1 ? starts[i + 1] + tf[i + 1] : pinned ?? s + Math.round(film.scenes[i].durationSeconds * fps);
     return { index: i, startFrame: s, durationInFrames: Math.max(1, end - s), transitionFrames: tf[i] };
   });
   const last = scenes[n - 1];
-  const totalFrames = film.snapCutsToBeats && beat ? last.startFrame + last.durationInFrames : endNominal;
+  const totalFrames =
+    pinned ?? (film.snapCutsToBeats && beat ? last.startFrame + last.durationInFrames : endNominal);
   return {
     fps,
     scenes,

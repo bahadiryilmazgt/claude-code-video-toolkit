@@ -1,0 +1,8 @@
+{
+  "$comment": "TEST A custom easing: merged over the brand's motion block (brand-motion.json). 'out' is a custom expo-like entrance curve, 'inOut' a sharper move curve; every scene, counter and transition picks them up from the tokens.",
+  "easing": {
+    "out": [0.22, 1.0, 0.36, 1.0],
+    "inOut": [0.76, 0.0, 0.24, 1.0]
+  },
+  "stagger": { "word": 0.09 }
+}

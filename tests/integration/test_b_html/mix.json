@@ -1,0 +1,19 @@
+{
+  "$comment": "TEST B cue sheet (paths relative to this file). The song's drop (4.0 s in the song) is aligned onto film time 2.0 s; a tick on each word (beats 0.5/1.0/1.5), the riser ends and the impact peaks on the drop, a thump peaks on every ball landing (beats after the drop).",
+  "duration": 5.0,
+  "fps": 30,
+  "music": { "file": "audio/music.wav", "gainDb": -4, "alignDrop": { "filmTime": 2.0, "beatmap": "beatmap.json" } },
+  "sfx": [
+    { "synth": "tick", "hit": 0.5, "gainDb": -12 },
+    { "synth": "tick", "hit": 1.0, "gainDb": -12 },
+    { "synth": "tick", "hit": 1.5, "gainDb": -12 },
+    { "synth": "riser", "hit": 2.0, "align": "end", "duration": 0.9, "gainDb": -12 },
+    { "synth": "impact", "hit": 2.0, "gainDb": -5 },
+    { "synth": "thump", "hit": 2.5, "gainDb": -7 },
+    { "synth": "thump", "hit": 3.0, "gainDb": -7 },
+    { "synth": "thump", "hit": 3.5, "gainDb": -7 },
+    { "synth": "thump", "hit": 4.0, "gainDb": -7 },
+    { "synth": "thump", "hit": 4.5, "gainDb": -7 }
+  ],
+  "master": { "lufs": -14, "truePeak": -1.0 }
+}
