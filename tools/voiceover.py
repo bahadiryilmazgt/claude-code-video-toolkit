@@ -215,6 +215,14 @@ Examples:
         help="Voice stability 0-1 (default: 0.85, higher = more consistent)",
     )
     parser.add_argument(
+        "--stored-settings",
+        action="store_true",
+        help="ElevenLabs: send NO voice settings, so the voice uses the settings stored with "
+             "it in ElevenLabs (house/cloned voices tuned in the ElevenLabs UI). Overrides "
+             "--stability/--similarity/--style/--speed. A brand's voice.json can set "
+             '"voiceSettings": "stored".',
+    )
+    parser.add_argument(
         "--similarity",
         type=float,
         default=0.95,
@@ -556,17 +564,15 @@ def generate_single_audio(
             similarity=similarity,
         )["chunks"]
     else:
-        audio = client.text_to_speech.convert(
-            text=script,
-            voice_id=voice_id,
-            model_id=model,
-            voice_settings=VoiceSettings(
+        request = {"text": script, "voice_id": voice_id, "model_id": model}
+        if stability is not None:  # None = --stored-settings: the voice's own stored settings
+            request["voice_settings"] = VoiceSettings(
                 stability=stability,
                 similarity_boost=similarity,
                 style=style,
                 speed=speed,
-            ),
-        )
+            )
+        audio = client.text_to_speech.convert(**request)
         save(audio, str(output_path))
 
     duration = get_audio_duration(str(output_path))
@@ -1087,6 +1093,11 @@ def main():
             # Apply voice ID from brand if not explicitly provided
             if not args.voice_id and voice_config.get("voiceId") and voice_config["voiceId"] != "YOUR_VOICE_ID_HERE":
                 args.voice_id = voice_config["voiceId"]
+            # A brand may pin its model (e.g. a house voice on eleven_v4) when the CLI kept the default
+            if voice_config.get("model") and args.model == "eleven_multilingual_v2":
+                args.model = resolve_model_id(voice_config["model"])
+            if voice_config.get("voiceSettings") == "stored":
+                args.stored_settings = True
         elif provider == "60db":
             # Apply 60db voice ID + settings from the brand's `sixtydb` block
             sixtydb_cfg = voice_config.get("sixtydb", {})
@@ -1102,6 +1113,13 @@ def main():
                 args.speed = sixtydb_settings["speed"]
             if "enhance" in sixtydb_settings and args.enhance is True:
                 args.enhance = sixtydb_settings["enhance"]
+
+    if args.stored_settings and provider == "elevenlabs":
+        # The voice's stored settings apply: send none (stability None -> no voice_settings)
+        args.stability = None
+        args.similarity = None
+        args.style = 0.0
+        args.speed = 1.0
 
     # Resolve tone preset → instruct text for Qwen3
     if provider == "qwen3" and (args.tone or args.instruct):

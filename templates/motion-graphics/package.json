@@ -1,0 +1,26 @@
+{
+  "name": "motion-graphics",
+  "version": "1.0.0",
+  "description": "Token-driven motion graphics template (9:16 first) for claude-code-video-toolkit",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render MotionGraphics out/motion-graphics.mp4",
+    "render:landscape": "remotion render MotionGraphicsLandscape out/motion-graphics-16x9.mp4",
+    "render:preview": "remotion render MotionGraphics out/preview.mp4 --scale=0.5",
+    "build": "./build.sh final",
+    "build:preview": "./build.sh preview",
+    "still": "remotion still MotionGraphics out/still.png --frame=45",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.529",
+    "@remotion/transitions": "4.0.529",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "remotion": "4.0.529"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "typescript": "^5.0.0"
+  }
+}

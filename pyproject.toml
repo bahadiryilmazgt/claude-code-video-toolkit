@@ -6,6 +6,7 @@
 #   uv sync --extra whisper      # + openai-whisper for burned karaoke captions (heavy, pulls in torch)
 #   uv sync --extra modal        # + Modal CLI for self-hosted cloud GPU fallback
 #   uv sync --extra youtube      # + Google API client for tools/youtube_upload.py / /publish
+#   uv sync --extra edge         # + edge-tts: free neural TTS (tools/edge_voice.py)
 #   uv sync --all-extras         # everything
 #
 # Then run any tool through the project environment:
@@ -36,6 +37,9 @@ dependencies = [
     # Python-native video composition as an alternative to Remotion
     "moviepy>=2.0",
     "matplotlib>=3.7",
+    # Signal processing for beat_map / audio_mix / render_qa / sfx_synth / lipsync
+    # (already pulled in by moviepy and matplotlib; declared because the tools import it)
+    "numpy>=1.24",
 ]
 
 [project.optional-dependencies]
@@ -43,6 +47,12 @@ dependencies = [
 # (word-level timing; heavy install, pulls in torch)
 whisper = [
     "openai-whisper>=20240930",
+]
+# Free neural TTS without an API key (tools/edge_voice.py): Microsoft Edge read-aloud
+# voices incl. Turkish, with word timings. Unofficial endpoint: no SLA; for paid,
+# contractual voices use ElevenLabs/60db via tools/voiceover.py.
+edge = [
+    "edge-tts>=7.0",
 ]
 # Self-hosted cloud GPU fallback via Modal (see docs/modal-setup.md)
 modal = [

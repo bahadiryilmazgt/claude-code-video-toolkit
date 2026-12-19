@@ -1,0 +1,44 @@
+{
+  "name": "House (TR)",
+  "description": "Turkish house voice (voice.json) + the neutral dark motion-graphics palette from claude-remotion-skill's theme.ts. The real visual identity of the user's own brand is kept in a separate repository and is deliberately not copied here: override colors/fonts per project.",
+  "version": "1.0.0",
+
+  "colors": {
+    "primary": "#7C3AED",
+    "primaryLight": "#A78BFA",
+    "accent": "#22D3EE",
+    "textDark": "#0A0A0F",
+    "textMedium": "#A1A1AA",
+    "textLight": "#F4F4F5",
+    "bgLight": "#F4F4F5",
+    "bgDark": "#0A0A0F",
+    "bgAlt": "#12121A",
+    "bgOverlay": "rgba(10, 10, 15, 0.92)",
+    "divider": "#27272A",
+    "shadow": "rgba(0, 0, 0, 0.35)",
+    "glow": "rgba(124, 58, 237, 0.4)"
+  },
+
+  "fonts": {
+    "primary": "Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+    "display": "\"Clash Display\", Inter, system-ui, sans-serif",
+    "mono": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, monospace"
+  },
+
+  "spacing": { "xs": 8, "sm": 16, "md": 24, "lg": 48, "xl": 80, "xxl": 120 },
+  "borderRadius": { "sm": 8, "md": 14, "lg": 24 },
+
+  "typography": {
+    "h1": { "size": 104, "weight": 800 },
+    "h2": { "size": 76, "weight": 700 },
+    "h3": { "size": 52, "weight": 700 },
+    "body": { "size": 40, "weight": 400 },
+    "label": { "size": 28, "weight": 600, "letterSpacing": 4 }
+  },
+
+  "motion": {
+    "$comment": "Overrides for lib/motion/tokens.json (createMotionTokens / MotionProvider overrides). Only list what differs.",
+    "spring": { "snappy": { "damping": 14, "stiffness": 160, "mass": 0.6 } },
+    "grade": { "darkOpacity": 0.2, "grainOpacity": 0.05, "vignette": 0.22 }
+  }
+}

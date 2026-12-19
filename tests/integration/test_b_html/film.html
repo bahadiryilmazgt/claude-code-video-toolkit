@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TEST B — beat-synced seek(t) film</title>
+<!--
+  TEST B: 5.0 s, 540x960, 120 BPM. A pure function of time (seek(t)); run_test_b.py copies it
+  into an html-motion project made by tools/project.py and renders it with tools/html_render.mjs.
+
+    0.0-2.0  metronome dots light on every beat, "FEEL / THE / BEAT" lands one word per beat,
+             a riser bar accelerates into the drop, a colour flood grows from the bottom
+    2.0      THE DROP (song drop aligned here by beat_map --drop-at): hard cut under the flood,
+             particle burst, flood contracts into the centre
+    2.0-5.0  a ball crosses the frame on every beat (fast: shows the motion blur) and lands
+             exactly on the beat, squash + ring + camera punch on each landing; "120 BPM" counter
+
+  Every timing comes from the beat grid (beatmap.json when present), so the picture and the
+  SFX cue sheet (mix.json) share one clock.
+-->
+<style>
+  html, body { margin: 0; background: #000; }
+  #stage { font-family: var(--font); color: var(--ink); }
+  .layer { position: absolute; inset: 0; }
+  canvas.layer { width: 100%; height: 100%; }
+  #cam { transform-origin: 50% 50%; }
+  .safe { position: absolute; display: flex; flex-direction: column; justify-content: center; }
+  .kicker { font-size: 15px; font-weight: 700; letter-spacing: 3px; color: var(--accent); text-transform: uppercase; }
+  .word { font-size: 104px; font-weight: 900; line-height: 0.98; letter-spacing: -3px; }
+  .riser { height: 5px; border-radius: 5px; margin-top: 22px; background: linear-gradient(90deg, var(--primary), var(--accent)); transform-origin: 0 50%; }
+  .bpm { font-size: 132px; font-weight: 900; letter-spacing: -5px; line-height: 0.9; font-variant-numeric: tabular-nums; }
+  .label { font-family: var(--mono); font-size: 16px; letter-spacing: 3px; color: var(--muted); margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg" class="layer"></canvas>
+  <div id="cam" class="layer">
+    <div id="sceneA" class="safe"></div>
+    <div id="sceneB" class="safe"></div>
+    <canvas id="ball" class="layer"></canvas>
+  </div>
+  <canvas id="fx" class="layer"></canvas>
+  <canvas id="grain" class="layer" style="mix-blend-mode: overlay; opacity: 0.08"></canvas>
+  <div id="vignette" class="layer"></div>
+</div>
+<script src="/__toolkit/html-engine/motion.js"></script>
+<script>
+(async () => {
+  const M = Motion;
+  const [brand, beatmap] = await Promise.all([M.optional('brand.json'), M.optional('beatmap.json')]);
+  const C = Object.assign({ bgDark: '#0A0A0F', textLight: '#F4F4F5', textMedium: '#A1A1AA', primary: '#7C3AED',
+    primaryLight: '#A78BFA', accent: '#22D3EE' }, brand && brand.colors);
+  const FONT = (brand && brand.fonts && brand.fonts.primary) || 'Inter, system-ui, sans-serif';
+  const MONO = (brand && brand.fonts && brand.fonts.mono) || 'ui-monospace, monospace';
+  const css = document.documentElement.style;
+  for (const [k, v] of Object.entries({ '--ink': C.textLight, '--muted': C.textMedium, '--primary': C.primary,
+    '--accent': C.accent, '--font': FONT, '--mono': MONO })) css.setProperty(k, v);
+
+  const FORMAT = 'draft916';
+  const W = 540, H = 960, FPS = 30, DUR = 5;
+  const SAFE = (M.TOKENS && M.TOKENS.formats[FORMAT] && M.TOKENS.formats[FORMAT].safe) || { top: 115, bottom: 192, left: 32, right: 60 };
+  const DROP = beatmap && beatmap.alignment && beatmap.alignment.dropInFilm != null ? beatmap.alignment.dropInFilm : 2.0;
+  const FLOOR = H * 0.74, LEFT = SAFE.left + 40, RIGHT = W - SAFE.right - 40, BALL_R = 26, HOP = 190;
+
+  const rnd = M.mulberry32(21);
+  const PARTICLES = Array.from({ length: 70 }, () => ({ a: rnd() * Math.PI * 2, v: 260 + rnd() * 700, size: 1.5 + rnd() * 3,
+    drag: 2.4 + rnd() * 1.4, hue: rnd() < 0.5 ? C.accent : C.primaryLight, life: 0.8 + rnd() * 0.6 }));
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 128;
+  { const g = tile.getContext('2d'), img = g.createImageData(128, 128), r2 = M.mulberry32(5);
+    for (let i = 0; i < img.data.length; i += 4) { const v = r2() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+    g.putImageData(img, 0, 0); }
+  const hex = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+  let gbg, gball, gfx, ggr, cam, A, B;
+
+  M.film({
+    title: 'test-b', width: W, height: H, fps: FPS, duration: DUR,
+    cuts: [DROP], poster: 4.6, audio: 'audio/mix.m4a',
+    beats: beatmap || { bpm: 120, offset: 0 }, background: C.bgDark,
+
+    setup(stage) {
+      const cv = (id) => { const c = stage.querySelector(id); c.width = W; c.height = H; return c.getContext('2d'); };
+      gbg = cv('#bg'); gball = cv('#ball'); gfx = cv('#fx'); ggr = cv('#grain');
+      cam = stage.querySelector('#cam'); A = stage.querySelector('#sceneA'); B = stage.querySelector('#sceneB');
+      for (const s of [A, B]) Object.assign(s.style, { top: SAFE.top + 'px', bottom: SAFE.bottom + 'px', left: SAFE.left + 'px', right: SAFE.right + 'px' });
+      B.style.justifyContent = 'flex-start';
+      Object.assign(stage.querySelector('#vignette').style, { background: 'radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.5) 100%)' });
+    },
+
+    render(t, stage, { beats, frame }) {
+      const all = beats.beatsIn(0, DUR + 0.01);
+      const nDrop = beats.nearest(DROP);
+      const landings = all.filter((b) => b >= DROP - 1e-6);
+
+      // ---- background: gradient orbs (slow noise drift), one soft ring per beat
+      gbg.fillStyle = C.bgDark; gbg.fillRect(0, 0, W, H);
+      const orb = (x, y, r, col, a) => { const g = gbg.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, hex(col, a)); g.addColorStop(1, hex(col, 0)); gbg.fillStyle = g; gbg.fillRect(0, 0, W, H); };
+      const lift = t >= DROP ? 1 + 0.14 * beats.pulse(t, 0.3, 0.1) : 1;
+      orb(140 + 30 * M.noise1(t * 0.2, 1), 230 + 25 * M.noise1(t * 0.17, 2), 470, C.primary, 0.32 * lift);
+      orb(430 + 25 * M.noise1(t * 0.15, 3), 780 + 30 * M.noise1(t * 0.13, 4), 420, C.accent, 0.15 * lift);
+      for (const b of all) {
+        const age = t - b; if (age < 0 || age > 0.8) continue;
+        const k = M.ease.outQuint(age / 0.8);
+        gbg.strokeStyle = hex(C.accent, (b >= DROP ? 0.28 : 0.1) * (1 - k) * M.ease.entrance(M.clamp(age / 0.08)));
+        gbg.lineWidth = b >= DROP ? 3 : 1.5;
+        gbg.beginPath(); gbg.arc(W / 2, H * 0.45, 30 + 420 * k, 0, Math.PI * 2); gbg.stroke();
+      }
+
+      // ---- camera: slow push into the drop, a punch on every landing after it
+      const c = M.camera(t, [{ t: 0, zoom: 1, x: 0, y: 0 }, { t: DROP, zoom: 1.05, x: 0, y: -6, ease: 'move' }, { t: DROP + 0.001, zoom: 1, x: 0, y: 0 }]);
+      cam.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.zoom * (1 + M.punch(t, landings, 0.018, 0.14, 0.02))})`;
+
+      gball.clearRect(0, 0, W, H);
+      if (t < DROP) {
+        // ---- scene A: metronome + one word per beat + riser
+        A.style.display = 'flex'; B.style.display = 'none';
+        const dots = [0, 1, 2, 3].map((k) => {
+          const lit = all.filter((b, i) => i % 4 === k && b <= t + 1e-6 && b < DROP).pop();
+          const p = lit === undefined ? 0 : Math.exp(-(t - lit) / 0.35) * M.ease.entrance(M.clamp((t - lit) / 0.05));
+          return `<span style="display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:12px;` +
+            `background:${hex(C.accent, 0.18 + 0.82 * p)};transform:scale(${1 + 0.45 * p})"></span>`;
+        }).join('');
+        const word = (txt, n, hero) => `<div class="word">${M.words(txt, t - beats.beatTime(n), { mode: 'mask', dur: 0.4,
+          heroStyle: `color:${C.primaryLight};text-shadow:0 0 24px ${hex(C.primaryLight, 0.4)}`, hero: hero ? [0] : [] })}</div>`;
+        const k0 = M.spring(t - 0.05, 'smooth');
+        A.innerHTML = `<div class="kicker" style="opacity:${Math.min(1, k0)};transform:translateY(${(1 - k0) * 10}px)">${dots}</div>` +
+          `<div style="height:18px"></div>` + word('FEEL', nDrop - 3) + word('THE', nDrop - 2) + word('BEAT', nDrop - 1, true) +
+          `<div class="riser" style="width:300px;transform:scaleX(${M.progress(t, DROP - 1.0, DROP, 'in')})"></div>`;
+      } else {
+        // ---- scene B: "120 BPM" + the ball
+        A.style.display = 'none'; B.style.display = 'flex';
+        const s = M.spring(t - DROP, 'heavy');
+        const count = Math.round(beats.bpm * M.ease.entrance(M.clamp((t - DROP - 0.1) / 1.0)));
+        const lab = M.spring(t - (DROP + 0.6), 'smooth');
+        B.innerHTML = `<div class="bpm" style="transform:scale(${1.15 - 0.15 * s});transform-origin:0 70%">${count}</div>` +
+          `<div class="label" style="opacity:${Math.min(1, lab)};transform:translateY(${(1 - lab) * 10}px)">BPM · LOCKED TO THE GRID</div>`;
+        // landing k at landings[k]; hop k spans [landings[k], landings[k+1]] and crosses the frame
+        let k = 0; while (k + 1 < landings.length && t >= landings[k + 1]) k++;
+        const t0 = landings[k], t1 = landings[k + 1] ?? landings[k] + beats.period;
+        const u = M.clamp((t - t0) / (t1 - t0));
+        const from = k % 2 === 0 ? LEFT : RIGHT, to = k % 2 === 0 ? RIGHT : LEFT;
+        const x = from + (to - from) * u;                               // linear: a ball in flight keeps its speed
+        const y = FLOOR - BALL_R - HOP * 4 * u * (1 - u);               // parabola: on the floor exactly on the beat
+        const sq = M.punch(t, landings, 0.32, 0.07, 0.012);             // squash on each landing
+        const appear = M.spring(t - DROP, 'snappy');
+        gball.fillStyle = hex(C.textLight, 0.12);                        // floor line
+        gball.fillRect(LEFT - BALL_R, FLOOR, RIGHT - LEFT + 2 * BALL_R, 2);
+        gball.save(); gball.translate(x, FLOOR); gball.scale(1 + sq, 1 - sq * 0.8); gball.translate(0, -(FLOOR - y));
+        const grd = gball.createRadialGradient(-8, -8, 2, 0, 0, BALL_R);
+        grd.addColorStop(0, C.primaryLight); grd.addColorStop(1, C.primary);
+        gball.fillStyle = grd; gball.globalAlpha = Math.min(1, appear);
+        gball.beginPath(); gball.arc(0, 0, BALL_R * Math.min(1, appear), 0, Math.PI * 2); gball.fill();
+        gball.restore(); gball.globalAlpha = 1;
+        for (const L of landings) {                                      // a ring where it lands
+          const age = t - L; if (age < 0 || age > 0.5) continue;
+          const j = landings.indexOf(L), lx = j % 2 === 0 ? LEFT : RIGHT, q = M.ease.outQuint(age / 0.5);
+          gball.strokeStyle = hex(C.accent, 0.7 * (1 - q) * M.ease.entrance(M.clamp(age / 0.04)));
+          gball.lineWidth = 2.5; gball.beginPath(); gball.ellipse(lx, FLOOR, 20 + 70 * q, 6 + 16 * q, 0, 0, Math.PI * 2); gball.stroke();
+        }
+      }
+
+      // ---- fx: particle burst at the drop, colour flood over the cut
+      gfx.clearRect(0, 0, W, H);
+      const age = t - DROP;
+      if (age >= 0) for (const p of PARTICLES) {
+        if (age > p.life) continue;
+        const dist = (p.v / p.drag) * (1 - Math.exp(-p.drag * age));
+        gfx.fillStyle = hex(p.hue, 0.9 * (1 - age / p.life));
+        gfx.beginPath(); gfx.arc(W / 2 + Math.cos(p.a) * dist, H * 0.45 + Math.sin(p.a) * dist, p.size, 0, Math.PI * 2); gfx.fill();
+      }
+      const FIN = 0.4, FOUT = 0.42;
+      let r = 0, fx0 = W / 2, fy0 = H * 0.9;
+      if (t >= DROP - FIN && t < DROP) r = M.floodRadius((t - (DROP - FIN)) / FIN, fx0, fy0, W, H);
+      else if (age >= 0 && age < FOUT) { fy0 = H * 0.45; r = Math.hypot(W / 2, H * 0.55) * 1.02 * (1 - M.ease.move(age / FOUT)); }
+      if (r > 0.5) { gfx.fillStyle = C.primary; gfx.beginPath(); gfx.arc(fx0, fy0, r, 0, Math.PI * 2); gfx.fill(); }
+
+      // ---- grain keyed to the frame (motion-blur subframes of one frame agree)
+      const ox = M.hash(frame, 3) * 128, oy = M.hash(frame, 5) * 128;
+      for (let y = -oy; y < H; y += 128) for (let x = -ox; x < W; x += 128) ggr.drawImage(tile, x, y);
+    },
+  });
+})().catch((e) => { window.READY_ERROR = String((e && e.stack) || e); console.error(e); });
+</script>
+</body>
+</html>

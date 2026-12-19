@@ -1,0 +1,17 @@
+{
+  "$comment": "TEST A audio. Paths are relative to this file (copied to the project root). The song's drop (4.0 s in the song) is aligned onto film time 1.5 s (the colorFlood cut); the riser ends and the impact peaks on it, a whoosh peaks on the 3.0 s whip cut, pops on the list items.",
+  "duration": 5.0,
+  "fps": 30,
+  "music": { "file": "public/audio/music/music.wav", "gainDb": -3, "alignDrop": { "filmTime": 1.5, "beatmap": "public/audio/music/beatmap.json" } },
+  "sfx": [
+    { "synth": "tick", "hit": 0.35, "gainDb": -16 },
+    { "synth": "tick", "hit": 0.6, "gainDb": -16 },
+    { "synth": "riser", "hit": 1.5, "align": "end", "duration": 0.9, "gainDb": -13 },
+    { "synth": "impact", "hit": 1.5, "gainDb": -6 },
+    { "synth": "whoosh", "hit": 3.0, "gainDb": -11 },
+    { "synth": "pop", "hit": 3.33, "gainDb": -11 },
+    { "synth": "pop", "hit": 3.55, "gainDb": -11 },
+    { "synth": "pop", "hit": 3.78, "gainDb": -11 }
+  ],
+  "master": { "lufs": -14, "truePeak": -1.0 }
+}

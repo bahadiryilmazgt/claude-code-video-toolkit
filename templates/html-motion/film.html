@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>html-motion film</title>
+<!--
+  A seek(t) film: render(t) is a pure function of time, so the renderer can capture any
+  instant (subframes for motion blur, single frames, probes) and get the same pixels.
+  No timers, no Date, no Math.random, no CSS animations or transitions.
+
+  Preview:  node tools/html_render.mjs serve projects/<p>/film.html
+  Render:   node tools/html_render.mjs render projects/<p>/film.html   (see README.md)
+
+  Optional files beside this one:
+    brand.json     colours/fonts (tools/project.py copies brands/<name>/brand.json here)
+    beatmap.json   uv run tools/beat_map.py audio/music.wav --drop-at 4.0 --out beatmap.json
+    audio/mix.m4a  uv run tools/audio_mix.py mix.json --out audio/mix.m4a
+-->
+<style>
+  html, body { margin: 0; background: #000; }
+  #stage { font-family: var(--font); color: var(--ink); }
+  .layer { position: absolute; inset: 0; }
+  canvas.layer { width: 100%; height: 100%; }
+  #cam { transform-origin: 50% 46%; }
+  .safe { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 36px; }
+  .kicker { font-size: 30px; font-weight: 700; letter-spacing: 6px; color: var(--accent); text-transform: uppercase; }
+  .headline { font-size: 150px; font-weight: 800; line-height: 1.0; letter-spacing: -4px; }
+  .line { display: block; white-space: nowrap; }
+  .riser { height: 8px; border-radius: 8px; background: linear-gradient(90deg, var(--primary), var(--accent)); transform-origin: 0 50%; }
+  .big { font-size: 210px; font-weight: 900; letter-spacing: -8px; line-height: 0.9; }
+  .chips { display: flex; flex-direction: column; gap: 26px; margin-top: 20px; }
+  .chip { display: flex; align-items: center; gap: 26px; font-size: 64px; font-weight: 700; }
+  .dot { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); }
+  .url { font-family: var(--mono); font-size: 34px; color: var(--muted); letter-spacing: 2px; margin-top: 40px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg" class="layer"></canvas>
+  <div id="cam" class="layer">
+    <div id="sceneA" class="safe"></div>
+    <div id="sceneB" class="safe"></div>
+  </div>
+  <canvas id="fx" class="layer"></canvas>
+  <canvas id="grain" class="layer" style="mix-blend-mode: overlay; opacity: 0.09"></canvas>
+  <div id="vignette" class="layer"></div>
+</div>
+<script src="/__toolkit/html-engine/motion.js"></script>
+<script>
+(async () => {
+  const M = Motion;
+  const [brand, beatmap] = await Promise.all([M.optional('brand.json'), M.optional('beatmap.json')]);
+
+  // ---- design system: brand colours + motion tokens (same tokens.json as Remotion)
+  const C = Object.assign({ bgDark: '#0A0A0F', textLight: '#F4F4F5', textMedium: '#A1A1AA', primary: '#7C3AED',
+    primaryLight: '#A78BFA', accent: '#22D3EE' }, brand && brand.colors);
+  const FONT = (brand && brand.fonts && brand.fonts.primary) || 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+  const MONO = (brand && brand.fonts && brand.fonts.mono) || '"JetBrains Mono", ui-monospace, monospace';
+  const root = document.documentElement.style;
+  for (const [k, v] of Object.entries({ '--bg': C.bgDark, '--ink': C.textLight, '--muted': C.textMedium, '--primary': C.primary,
+    '--accent': C.accent, '--hero': C.primaryLight, '--font': FONT, '--mono': MONO })) root.setProperty(k, v);
+
+  const FORMAT = 'reels';            // lib/motion/tokens.json format (tools/project.py sets it)
+  const W = 1080, H = 1920, FPS = 30, DUR = 8;
+  const DROP = beatmap && beatmap.alignment && beatmap.alignment.dropInFilm != null ? beatmap.alignment.dropInFilm : 4.0;
+  const SAFE = (M.TOKENS && M.TOKENS.formats[FORMAT] && M.TOKENS.formats[FORMAT].safe) || { top: 230, bottom: 384, left: 64, right: 120 };
+
+  // ---- precomputed, seeded assets (never Math.random)
+  const rnd = M.mulberry32(7);
+  const PARTICLES = Array.from({ length: 110 }, () => ({
+    a: rnd() * Math.PI * 2, v: 500 + rnd() * 1500, size: 2 + rnd() * 5, drag: 2.2 + rnd() * 1.6,
+    hue: rnd() < 0.5 ? C.accent : C.primaryLight, life: 0.9 + rnd() * 0.8,
+  }));
+  const DUST = Array.from({ length: 70 }, () => ({ x: rnd() * W, y: rnd() * H, r: 0.6 + rnd() * 1.8, s: rnd() }));
+  const grain = document.createElement('canvas');
+  grain.width = grain.height = 256;
+  { const g = grain.getContext('2d'), img = g.createImageData(256, 256), r2 = M.mulberry32(11);
+    for (let i = 0; i < img.data.length; i += 4) { const v = r2() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+    g.putImageData(img, 0, 0); }
+
+  let bg, fx, gr, gbg, gfx, ggr, cam, A, B;
+  const hex = (c, a) => { const n = parseInt(c.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+
+  M.film({
+    title: 'html-motion', width: W, height: H, fps: FPS, duration: DUR,
+    poster: 7.5,                        // thumbnail frame: the finished end card, not the empty first frame
+    cuts: [DROP],                       // the scene swap happens under the full flood
+    // the camera punches on every kick after the drop: declared, so render_qa reports the one-frame
+    // jumps a blur-free draft shows there as hits (info), not as animation pops
+    hits: M.beatGrid(beatmap || { bpm: 120, offset: 0 }).beatsIn(0, DUR).filter((b) => b >= DROP - 1e-6),
+    audio: 'audio/mix.m4a',             // muxed by the renderer when it exists
+    beats: beatmap || { bpm: 120, offset: 0 },
+    background: C.bgDark,
+
+    setup(stage) {
+      bg = stage.querySelector('#bg'); fx = stage.querySelector('#fx'); gr = stage.querySelector('#grain');
+      for (const c of [bg, fx, gr]) { c.width = W; c.height = H; }
+      gbg = bg.getContext('2d'); gfx = fx.getContext('2d'); ggr = gr.getContext('2d');
+      cam = stage.querySelector('#cam'); A = stage.querySelector('#sceneA'); B = stage.querySelector('#sceneB');
+      for (const s of [A, B]) Object.assign(s.style, { top: SAFE.top + 'px', bottom: SAFE.bottom + 'px', left: SAFE.left + 'px', right: SAFE.right + 'px' });
+      Object.assign(stage.querySelector('#vignette').style, { background: 'radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%)' });
+    },
+
+    render(t, stage, { beats, frame }) {
+      const beatTimes = beats.beatsIn(0, DUR);
+      const kicks = beatTimes.filter((b) => b >= DROP - 1e-6);
+
+      // ---- layer 1: background (gradient, drifting orbs, dust, beat rings)
+      gbg.fillStyle = C.bgDark; gbg.fillRect(0, 0, W, H);
+      const orb = (x, y, r, col, a) => { const g = gbg.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, hex(col, a)); g.addColorStop(1, hex(col, 0)); gbg.fillStyle = g; gbg.fillRect(0, 0, W, H); };
+      // light breathes with the kick: a soft attack and a long tail, never a one-frame strobe
+      const lift = t >= DROP ? 1 + 0.16 * beats.pulse(t, 0.3, 0.12) : 1;
+      orb(260 + 60 * M.noise1(t * 0.15, 1), 380 + 50 * M.noise1(t * 0.12, 2), 900, C.primary, 0.30 * lift);
+      orb(880 + 50 * M.noise1(t * 0.13, 3), 1560 + 60 * M.noise1(t * 0.1, 4), 800, C.accent, 0.16 * lift);
+      for (const d of DUST) { gbg.fillStyle = `rgba(255,255,255,${0.10 + 0.25 * d.s})`; gbg.beginPath(); gbg.arc(d.x, (d.y - t * (12 + 30 * d.s) + H) % H, d.r, 0, 7); gbg.fill(); }
+      for (const b of beatTimes) {                      // a ring per beat, stronger after the drop
+        const age = t - b; if (age < 0 || age > 0.9) continue;
+        const k = M.ease.outQuint(age / 0.9);
+        const fadeIn = M.ease.entrance(M.clamp(age / 0.08));     // rings fade in over ~2 frames
+        gbg.strokeStyle = hex(C.accent, (b >= DROP ? 0.4 : 0.12) * (1 - k) * fadeIn);
+        gbg.lineWidth = b >= DROP ? 6 : 3;
+        gbg.beginPath(); gbg.arc(W / 2, H * 0.46, 60 + 820 * k, 0, Math.PI * 2); gbg.stroke();
+      }
+
+      // ---- layer 3: graphics, behind a camera (slow log-zoom push, beat punches after the drop)
+      const c = M.camera(t, [{ t: 0, zoom: 1, x: 0, y: 0 }, { t: DROP, zoom: 1.06, x: 0, y: -10, ease: 'move' }, { t: DROP + 0.01, zoom: 1, x: 0, y: 0 }]);
+      const zoom = c.zoom * (1 + M.punch(t, kicks, 0.022, 0.16));
+      cam.style.transform = `translate(${c.x}px, ${c.y}px) scale(${zoom})`;
+
+      if (t < DROP) {
+        A.style.display = 'flex'; B.style.display = 'none';
+        const k = M.spring(t - 0.15, 'smooth');
+        const r = M.progress(t, DROP - 1.0, DROP, 'in');       // riser accelerates into the drop
+        A.innerHTML =
+          `<div class="kicker" style="opacity:${Math.min(1, k)};transform:translateY(${(1 - k) * 20}px)">New · ${Math.round(beats.bpm)} BPM</div>` +
+          `<div class="headline"><span class="line">${M.words('Motion that', t - beats.beatTime(1), { mode: 'mask', stagger: beats.period / 2 })}</span>` +
+          `<span class="line">${M.words('hits the beat', t - beats.beatTime(2), { mode: 'mask', stagger: beats.period / 2, hero: [2],
+            heroStyle: `color:${C.primaryLight};text-shadow:0 0 40px ${hex(C.primaryLight, 0.45)}` })}</span></div>` +
+          `<div class="riser" style="width:620px;transform:scaleX(${r})"></div>`;
+      } else {
+        A.style.display = 'none'; B.style.display = 'flex';
+        const s = M.spring(t - DROP, 'heavy');
+        const chip = (txt, i) => {
+          const p = M.spring(t - beats.beatTime(beats.nearest(DROP) + 1 + i), 'snappy');
+          return `<div class="chip" style="opacity:${Math.min(1, p)};transform:translateX(${(1 - p) * 60}px)"><span class="dot"></span>${M.esc(txt)}</div>`;
+        };
+        const u = M.spring(t - (DROP + 2.6), 'smooth');
+        B.innerHTML =
+          `<div class="big" style="transform:scale(${1.18 - 0.18 * s});transform-origin:0 60%">Locked<span style="color:${C.accent}">.</span></div>` +
+          `<div class="chips">${['Beat map', 'Motion blur', 'seek(t)'].map(chip).join('')}</div>` +
+          `<div class="url" style="opacity:${Math.min(1, u)};transform:translateY(${(1 - u) * 16}px)">your-site.com</div>`;
+      }
+
+      // ---- layer 4/5: particles, colour flood (fx canvas), grain (overlay canvas)
+      gfx.clearRect(0, 0, W, H);
+      const age = t - DROP;
+      if (age >= 0) {                                   // burst on the drop: exact drag solution, no state
+        for (const p of PARTICLES) {
+          if (age > p.life) continue;
+          const dist = (p.v / p.drag) * (1 - Math.exp(-p.drag * age));
+          const x = W / 2 + Math.cos(p.a) * dist, y = H * 0.46 + Math.sin(p.a) * dist;
+          gfx.fillStyle = hex(p.hue, 0.9 * (1 - age / p.life));
+          gfx.beginPath(); gfx.arc(x, y, p.size, 0, Math.PI * 2); gfx.fill();
+        }
+      }
+      // flood: grows from the bottom into the drop, covers it, contracts into the centre after
+      const FIN = 0.42, FOUT = 0.45;
+      let fr = 0, fxp = W / 2, fyp = H * 0.86;
+      if (t >= DROP - FIN && t < DROP) fr = M.floodRadius((t - (DROP - FIN)) / FIN, fxp, fyp, W, H);
+      else if (t >= DROP && t < DROP + FOUT) { fxp = W / 2; fyp = H * 0.46; fr = Math.hypot(W / 2, H * 0.54) * (1 - M.ease.move((t - DROP) / FOUT)); }
+      if (fr > 0.5) { gfx.fillStyle = C.primary; gfx.beginPath(); gfx.arc(fxp, fyp, fr, 0, Math.PI * 2); gfx.fill(); }
+      // grain: its own overlay-blended canvas, keyed to the FRAME so motion-blur subframes agree
+      const ox = M.hash(frame, 3) * 256, oy = M.hash(frame, 5) * 256;
+      for (let y = -oy; y < H; y += 256) for (let x = -ox; x < W; x += 256) ggr.drawImage(grain, x, y);
+    },
+  });
+})().catch((e) => { window.READY_ERROR = String((e && e.stack) || e); console.error(e); });
+</script>
+</body>
+</html>

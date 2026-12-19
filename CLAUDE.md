@@ -8,8 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with th
 
 **Key capabilities:**
 - Programmatic video creation with Remotion (React-based)
-- AI voiceover generation with ElevenLabs or Qwen3-TTS
+- Deterministic seek(t) HTML/Canvas/WebGL films rendered with Playwright, with subframe motion blur
+- Motion design system shared by both engines: easing/spring tokens, brand overrides, beat sync
+- AI voiceover generation with ElevenLabs or Qwen3-TTS (free drafts with edge-tts)
 - AI music generation with ACE-Step 1.5 (text-to-music, vocals, covers, stems)
+- Beat/drop analysis, SFX placed by peak, mixing and mastering to -14 LUFS
+- Automated render QA (black/flash/pop/freeze/loop, clipping, loudness, A/V sync, spec)
 - Browser demo recording with Playwright
 - Asset processing with FFmpeg
 
@@ -23,7 +27,15 @@ claude-code-video-toolkit/
 ├── tools/               # Python CLI automation
 ├── templates/           # Video templates
 │   ├── sprint-review/   # Sprint review video template
-│   └── product-demo/    # Marketing/product demo template
+│   ├── product-demo/    # Marketing/product demo template
+│   ├── motion-graphics/ # Token-driven Remotion films, any aspect, beat-snapped cuts
+│   └── html-motion/     # seek(t) HTML/Canvas film + music/SFX mix + build.sh
+├── lib/
+│   ├── components/      # Shared Remotion components
+│   ├── transitions/     # Custom TransitionSeries presentations
+│   ├── motion/          # Motion tokens, easing, springs, beat grids, lip sync (TS)
+│   ├── html-engine/     # motion.js: the seek(t) runtime for HTML films
+│   └── project/         # project.json types
 ├── brands/              # Brand profiles (colors, fonts, voice)
 ├── projects/            # Your video projects go here (gitignored)
 ├── examples/            # Curated showcase projects (shared)
@@ -58,6 +70,11 @@ This command will:
 4. Plan scenes interactively
 5. Create project with VOICEOVER-SCRIPT.md
 
+**Describe, don't pick tools.** `/video` turns a description ("a 15 s Reel announcing our
+launch, beat-synced") into an engine, template, format and tool chain with
+`tools/engine_select.py`, scaffolds the project with `tools/project.py new`, and runs the
+production pipeline (see "Unified Production Workflow" below).
+
 **Multi-session support:** Projects span multiple sessions. Run `/video` to resume where you left off. Each project tracks its phase, scenes, assets, and session history in `project.json`.
 
 **Or manually:**
@@ -71,6 +88,42 @@ npm run render   # Export
 
 > **Note:** After creating or modifying commands/skills, restart Claude Code to load changes.
 
+## Unified Production Workflow
+
+One entry point (`/video`), four render engines, one project layout, one QA gate.
+
+| Engine | When | Template / tool |
+|--------|------|-----------------|
+| **Remotion** | typography, product/corporate, explainers, data viz, 2D characters, React layout | `motion-graphics` (any aspect), `product-demo`, `sprint-review` |
+| **HTML/Canvas** (seek(t) + Playwright) | music/beat-driven, particles, generative, WebGL, loops | `html-motion`, `tools/html_render.mjs` |
+| **moviepy** | existing footage + AI clips, captioned shorts | `concept-explainer-short` |
+| **ffmpeg** | cut-downs, trims, re-encodes | `tools/cutdown.py`, ffmpeg skill |
+
+```bash
+uv run tools/engine_select.py "15 s Instagram reel for a launch, beat-synced" --json   # plan + readiness
+uv run tools/project.py new my-reel --brief "..." --brand default [--approval]          # scaffold (never overwrites)
+uv run tools/project.py status my-reel                                                  # resume
+uv run tools/project.py next-output my-reel final                                       # out/final/my-reel-vN.mp4
+uv run tools/project.py record my-reel out/final/my-reel-v1.mp4 --kind final --qa out/qa/.../report.json
+```
+
+**Read `.claude/skills/motion-design/SKILL.md` before writing animation code in any engine.** It
+holds the motion rules (multi-property entrances, faster exits, ζ ≥ 0.72 springs, token stagger,
+one hero colour, live holds), the five-layer frame, and the mandatory review loop:
+
+**probe stills → Read them → fix → low-res draft → `render_qa.py` → fix → final → `render_qa.py`.**
+
+Every motion project carries `BRIEF.md`, `SCRIPT.md`, `STORYBOARD.md`, `TIMELINE.md`,
+`REPRODUCE.md`, `project.json` (engine, format, brief, renders with QA results, approval) and
+`out/{probe,previews,final,qa}` with versioned files. With `--approval` the final render waits for
+an approved preview (`project.py approve`). The 18-step pipeline and the short path for simple
+tasks are in `.claude/commands/video.md` and `docs/unified/UNIFIED_VIDEO_WORKFLOW.md`.
+
+**Design system:** `lib/motion/tokens.json` is the single source of easing curves, spring presets,
+durations, stagger, grade/grain levels and delivery formats (size, fps, safe areas, max length),
+read by Remotion (`lib/motion`), the HTML runtime (`lib/html-engine/motion.js`) and `render_qa.py`.
+A brand overrides it with a `motion` block in `brand.json` (see `brands/house-tr`).
+
 ## Templates
 
 Templates live in `templates/`. Most are standalone Remotion projects; concept-explainer-short is pure Python. See registry `templates` section for the full list.
@@ -83,6 +136,23 @@ Marketing/product demo videos with dark tech aesthetic, scene-based composition 
 
 ### concept-explainer-short
 9:16 vertical concept-explainer shorts (TikTok/Reels/YouTube Shorts). **Python/moviepy, not Remotion** — the whole video derives from `scenes.json` (per-scene narration + visual asset). Pipeline: `gen_vo.py` (per-scene TTS via voiceover.py, clone or built-in, `--max-wpm` pacing clamp) → `gen_captions.py` (whisper word timing force-aligned to script text, needs `uv sync --extra whisper`) → `build.py` (audio-anchored composite: Ken Burns on stills, boomerang-looped clips, burned karaoke caption pills, ducked music). Renders at every stage — placeholder cards before assets, silent before audio. Visuals follow the FLUX/Ideogram/LTX split: Ideogram cards at `1440x2560` for anything text-bearing, LTX b-roll at `576x1024` for motion.
+
+### motion-graphics
+Token-driven Remotion film for any aspect (Reels/Shorts 9:16, landscape, square). Scenes (hook,
+stat, list, cta) are transparent layers in a `TransitionSeries` over a global `LayerStack` (mesh
+background → grade → grain + vignette), so the background and grade run through transitions.
+Cuts snap to the beat (`beat` + `snapCutsToBeats` in `src/config/film.ts`, from a BPM or a
+`beat_map.py` map). Transitions: fade, slide, `colorFlood`, `whipPan`. BT.709 output.
+`./build.sh` (half size) / `./build.sh final` runs music → beat map → **muted** render → mix +
+mux → `render_qa` → `project.py record`. Deliver that way: Remotion's own AAC track lands 42.7 ms
+late, the muxed mix is sample-aligned. `film.durationSeconds` pins the length when beat-snapped
+cuts drift. `npm run render:preview` for a quick look.
+
+### html-motion
+A seek(t) HTML/Canvas film (`film.html`) rendered by `tools/html_render.mjs`: closed-form springs,
+log-space camera, masked words, particles with exact drag, colour flood, frame-keyed grain,
+subframe motion blur with hard-cut protection. `mix.json` aligns music on its measured drop and
+places SFX by peak; `build.sh` runs music → beat map → mix → draft → final → QA.
 
 ## Brand Profiles
 
@@ -135,7 +205,8 @@ This is especially critical for background commands where the working directory 
 
 | Type | Tools | When to Use |
 |------|-------|-------------|
-| **Project tools** | voiceover, music, music_gen, sfx, sync_timing, qc | During video creation workflow |
+| **Project tools** | voiceover, music, music_gen, sfx, sync_timing, qc, project, engine_select | During video creation workflow |
+| **Motion & sync** | html_render (Node), render_qa, beat_map, audio_mix, sfx_synth, lipsync, edge_voice | Building, mixing and checking motion films (free and offline; edge_voice uses Microsoft's free online endpoint) |
 | **Utility tools** | redub, addmusic, notebooklm_brand, locate_watermark, cutdown | Quick transformations on existing videos |
 | **Cloud GPU** | image_edit, upscale, dewatermark, sadtalker, soulx, qwen3_tts, music_gen, flux2 | AI processing via RunPod or Modal (`--cloud runpod\|modal`; soulx is Modal-only) |
 | **Publishing** | youtube_upload | Upload a finished render to YouTube (use `/publish` for the guided workflow) |
@@ -213,6 +284,33 @@ without normalising, and renders land well under YouTube's -14 LUFS — which Yo
 music); the render targets -14 LUFS / -1 dBTP. Optional keys (`backgroundMusicFile`,
 `chimeFile`, `screenshotFile`, `voiceoverFile`) are warnings, not errors: the templates skip
 them with `getStaticFiles()`, so the render succeeds silently without them.
+
+### Motion films: music, sync, HTML render, render QA
+
+```bash
+uv run tools/sfx_synth.py kit --out public/audio/sfx                 # whoosh, pop, tick, impact, riser... (free)
+uv run tools/sfx_synth.py track --bpm 120 --duration 8 --drop-at 4 --out music.wav   # placeholder music
+uv run tools/beat_map.py music.mp3 --drop-at 4.0 --out beatmap.json  # BPM, beats, downbeats, drop, alignment
+uv run tools/audio_mix.py mix.json --out audio/mix.m4a               # music on its drop, SFX by peak, ducking, -14 LUFS
+node tools/html_render.mjs probe|draft|render film.html              # seek(t) HTML films (Playwright + ffmpeg)
+uv run tools/render_qa.py out/final/film-v1.mp4 --format reels --audio-ref audio/mix.m4a
+uv run tools/qc.py --project projects/p --render out/video.mp4 --visual   # qc + render_qa merged
+uv run tools/lipsync.py --manifest lines.json --out lipsync.json     # Rhubarb visemes for 2D characters
+uv run tools/edge_voice.py --text "Merhaba" --voice tr-TR-EmelNeural --out vo.mp3   # free draft TTS (uv sync --extra edge)
+```
+
+- **render_qa is a gate, not proof.** It catches defects with a signature (unintended black
+  frames, one/two-frame flashes, pops, dead freezes, loop seams, clipping, loudness, A/V offset,
+  spec). Intentional cuts/flashes/holds are declared (`--cuts/--flashes/--holds`, or read from the
+  HTML render manifest) and reported as info; deliberate beat punches go in `--hits`/`FILM.hits`.
+  It cannot judge design: always look at the frames.
+  Exit 1 on errors; evidence strips land in `<video dir>/qa/<name>/`.
+- **The drop is measured, not assumed.** `beat_map.py` finds it by band energy; `--drop-at T` aligns
+  the song so its drop lands at film time T (`alignment.songStart` / `musicDelay`).
+- **SFX go by their measured peak**, risers by their end (`"align": "end"`).
+- **HTML films are pure functions of time.** No timers, `Date`, `Math.random` or CSS animations;
+  see `.claude/skills/motion-design/references/html-engine.md`. Renders are byte-identical across
+  `--workers`, versioned (`film.v2.mp4`), and write a `.render.json` manifest.
 
 ### Burned Captions (after voiceover)
 
@@ -550,6 +648,9 @@ uv run tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --
 
 ## Video Production Workflow
 
+(Config-driven templates. Motion films — `motion-graphics`, `html-motion` — follow the
+pipeline in "Unified Production Workflow" above.)
+
 1. **Create/resume project** - Run `/video`, choose template and brand (or resume existing)
 2. **Review script** - Edit `VOICEOVER-SCRIPT.md` to plan content
 3. **Gather assets** - Record demos with `/record-demo` or add external videos
@@ -559,7 +660,7 @@ uv run tools/youtube_upload.py --video out/video.mp4 --title "Test" --dry-run --
 7. **Sync timing** - Run `uv run tools/sync_timing.py --apply` to update config durations
 8. **Preview** - `npm run studio` in project directory
 9. **Iterate** - Adjust timing, content, styling with Claude Code
-10. **QC** - `uv run tools/qc.py --project projects/my-video` before rendering
+10. **QC** - `uv run tools/qc.py --project projects/my-video` before rendering; after rendering, `uv run tools/render_qa.py out/video.mp4` (or `qc.py --render … --visual`) and look at the contact sheet
 11. **Render** - `npm run render`, then `qc.py --render out/video.mp4 [--fix]` for loudness
 12. **Thumbnail** - Run `/thumbnail` for a 1280×720 Ideogram 4 thumbnail (hook phrase + brand colours)
 13. **Publish** - Run `/publish` to upload the render to YouTube (metadata and thumbnail auto-filled from `project.json`)

@@ -116,3 +116,16 @@ playwright/recordings/*.mp4
 
 # Kiro CLI generated skills/steering (scripts/migrate_to_kiro.py)
 .kiro/
+
+# Unified motion pipeline
+# Rhubarb Lip Sync download (tools/lipsync.py)
+tools/.bin/
+# integration test renders, fixtures, reports
+tests/integration/.out/
+# html_render.mjs capture scratch (removed after encode unless --keep)
+**/out/.*.frames-*/
+
+# Integration test projects (tests/integration/*/run_test_*.py)
+.test-projects/
+# a symlinked node_modules (tests link one template's into another) is a file, not a dir
+node_modules

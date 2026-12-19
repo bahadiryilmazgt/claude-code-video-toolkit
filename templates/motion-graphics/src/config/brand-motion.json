@@ -1,0 +1,3 @@
+{
+  "$comment": "Motion token overrides for this project (same shape as lib/motion/tokens.json; only list what differs). tools/project.py fills it from the brand's `motion` block."
+}

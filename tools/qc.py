@@ -440,7 +440,9 @@ def print_report(report: Report, project: Path):
         tp = f"{r['true_peak']:+.1f} dBTP" if r["true_peak"] is not None else "n/a"
         print(f"  render: {r['lufs']:.1f} LUFS, {tp}", file=sys.stderr)
     print(file=sys.stderr)
-    for check in ("assets", "timing", "pacing", "loudness", "render", "fix"):
+    base = ("assets", "timing", "pacing", "loudness", "render", "fix")
+    extra = sorted({f["check"] for f in report.findings} - set(base))  # render-visual etc. (--visual)
+    for check in (*base, *extra):
         items = [f for f in report.findings if f["check"] == check]
         if not items:
             continue
@@ -479,6 +481,9 @@ Examples:
     parser.add_argument("--fix", action="store_true",
                         help="Normalise loudness: scene files in place (originals in .qc-backup/), "
                              "render to <name>.loudnorm.mp4")
+    parser.add_argument("--visual", action="store_true",
+                        help="With --render: also run tools/render_qa.py (black/flash/pop/freeze frames, clipping, "
+                             "spec checks) and merge its findings")
     parser.add_argument("--skip-loudness", action="store_true", help="Skip the (slower) loudness pass")
     parser.add_argument("--strict", action="store_true", help="Exit 1 on warnings too")
     parser.add_argument("--json", action="store_true", help="Output JSON for scripting")
@@ -508,6 +513,17 @@ Examples:
 
     levels = {} if args.skip_loudness else check_scene_loudness(files, report)
     render_m = check_render(Path(args.render), report, args.target_lufs) if args.render else None
+    if args.visual and args.render:
+        import render_qa  # noqa: PLC0415 - post-render QA lives in its own tool
+
+        rq = render_qa.run_qa(Path(args.render), render_qa.qa_args(args.render, "--lufs", str(args.target_lufs)))
+        for f in rq.findings:
+            if f["check"] == "audio" and "loudness" in f["message"]:
+                continue  # qc.py's own loudness check already covers this
+            level = {"warning": "warn"}.get(f["level"], f["level"])
+            report.add(level, f"render-{f['check']}", f["message"],
+                       **{k: v for k, v in f.items() if k not in ("level", "check", "message")})
+        report.data["render_qa"] = {k: v for k, v in rq.data.items() if k != "visual"}
 
     if args.fix:
         report.data["fixed_scenes"] = fix_scenes(levels, args.scene_lufs, report)

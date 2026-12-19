@@ -1,6 +1,6 @@
 ---
 name: remotion
-description: Toolkit-specific Remotion patterns — custom transitions, shared components, and project conventions. For core Remotion framework knowledge (hooks, animations, rendering, etc.), see the `remotion-official` skill.
+description: Toolkit-specific Remotion patterns — custom transitions, shared components, and project conventions. For core Remotion framework knowledge (hooks, animations, rendering, etc.), see the `remotion-official` skill. For how things should move (easing, springs, beat sync, review loop), see the `motion-design` skill.
 ---
 
 # Remotion — Toolkit Extensions
@@ -27,6 +27,32 @@ import { AnimatedBackground, SlideTransition, Label } from '../../../../lib/comp
 | `Envelope` | 3D envelope with opening flap animation |
 | `PointingHand` | Animated hand emoji with slide-in and pulse |
 | `MazeDecoration` | Animated isometric grid decoration for corners |
+| `Stage` / `Cursor` | Synthetic UI demos: browser window, camera keyframes, scripted cursor (see `synthetic-ui-demo`) |
+| `Captions` | Word-level karaoke captions from `tools/captions.py` output |
+
+### Motion-design components (token-driven)
+
+These read easing, springs, stagger and durations from `lib/motion` (the shared tokens that the
+HTML engine also uses), so every template moves alike. Wrap a film in `<MotionProvider>` to
+override tokens per brand. **Read the `motion-design` skill before animating anything.**
+
+| Component | Purpose |
+|-----------|---------|
+| `LayerStack` | The five-layer frame: background → assets → graphics → grade → grain + vignette |
+| `MeshGradient` | Slowly drifting blurred colour fields (layer 1: never a flat solid background), deterministic |
+| `ColorGrade` / `FilmGrain` | Soft-light brand tint + density gradient that unifies mixed assets; frame-keyed grain |
+| `Entrance` / `Exit` / `Stagger` / `Breathe` | Multi-property entrances (2–3 properties), faster exits, token stagger, micro-motion for holds |
+| `WordReveal` | Word-by-word reveal (`mask`, `rise`, `blur`), hero word in accent colour, `\n` line breaks |
+| `Counter` | Animated number with tabular figures, prefix/suffix/decimals; damped spring or a token curve |
+| `KenBurns` | Slow zoom + constant-velocity pan for every still (alternate directions shot to shot) |
+| `ParallaxCamera` / `ParallaxLayer` | Depth from one camera track applied per layer |
+| `Spark` | Radial logo mark / burst with staggered rays and glow on the hero colour |
+
+Motion helpers (`lib/motion`): `EASE`/`ease`/`progress`, closed-form springs (`springAt`,
+`springTrack`, presets `snappy`…`heavy`, ζ ≥ 0.72), `track`/`poseTrack`/`cameraTrack`/`punch`,
+beat grids (`beatGrid`, `fromBeatMap`), secondary motion (`makeSpringResponse`, `makeFollower`),
+deterministic noise, lip sync (`mouthAt`, `VISEMES`, `makeBlinker`), and `createMotionTokens`.
+The `templates/motion-graphics` template shows them all working together.
 
 ## Custom Transitions
 
@@ -66,6 +92,8 @@ import { slide, fade } from '@remotion/transitions/slide';
 | `clockWipe()` | `startAngle`, `direction`, `segments` | Time-related content, playful reveals |
 | `pixelate()` | `maxBlockSize`, `gridSize`, `scanlines`, `glitchArtifacts`, `randomness` | Retro/gaming, digital transformations |
 | `checkerboard()` | `gridSize`, `pattern`, `stagger`, `squareAnimation` | Playful reveals, structured transitions |
+| `colorFlood()` | `color`, `from`, `to`, `split` | Brand colour floods the frame from a point, then contracts to reveal the next scene |
+| `whipPan()` | `direction`, `blur` | Fast camera whip with directional blur: energetic list/feature changes |
 
 **Checkerboard patterns:** `sequential`, `random`, `diagonal`, `alternating`, `spiral`, `rows`, `columns`, `center-out`, `corners-in`
 

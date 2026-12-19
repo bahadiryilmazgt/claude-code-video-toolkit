@@ -4,7 +4,12 @@ description: Video projects - list, resume, or create new
 
 # Video
 
-Unified command for video projects. Scans for existing projects and offers to resume or create new.
+Unified command for video projects — the single entry point of the toolkit. Scans for existing
+projects and offers to resume or create new. For a new video the user only describes what they
+want; the engine (Remotion, HTML/Canvas, moviepy, ffmpeg), template, format and tool chain are
+chosen by `tools/engine_select.py`, not asked.
+
+**Before writing any animation, read the `motion-design` skill** (`.claude/skills/motion-design/SKILL.md`).
 
 ## Entry Point Logic
 
@@ -40,12 +45,10 @@ This is a one-line hint, not a blocker. Proceed to Step 1 immediately.
 ```
 No video projects found. Let's create one!
 
-Which template would you like to use?
-  1. Sprint Review - internal demos, release videos
-  2. Product Demo - marketing, launches, features
-  3. Concept Explainer Short - vertical TikTok/Reels/Shorts explainers
+Describe the video in a sentence or two (what, for whom, where it will run, how long) —
+or name a template if you already know it.
 ```
-→ Proceed to New Project Flow
+→ Proceed to New Project Flow (Phase 0 picks the engine and template from the description)
 
 **One project found:**
 ```
@@ -84,6 +87,9 @@ Which project? (or 'new' for a new project)
 When resuming a project:
 
 ### Step 1: Read State
+
+`uv run tools/project.py status {name}` prints phase, engine, format, renders (with QA
+results), approval state and the next steps; `uv run tools/project.py list` lists every project.
 
 ```
 1. Read project.json
@@ -151,9 +157,34 @@ Update the project's CLAUDE.md with current state (see CLAUDE.md Generation belo
 
 When creating a new project:
 
+### Phase 0: Brief → engine selection
+
+If the user described the video (in any language), plan it instead of asking about tools:
+
+```bash
+uv run tools/engine_select.py "<the user's description>" --json
+# optional hints: --platform reels|shorts|tiktok|landscape|square|portrait45 --duration 20
+#                 --music-sync --footage --character --data-viz --engine <override>
+```
+
+It returns the engine, template, delivery format (size, fps, safe area, max length), duration,
+the audio/render/QA plan, the reasons, and whether each tool and credential is ready. Show the
+user a short summary (one line each: engine + why, template, format, duration, audio plan) and
+continue unless they object. Ask only what the brief cannot tell: the brand, and whether they
+want to approve a preview before the final render.
+
+| Engine | Picked for | Template |
+|--------|-----------|----------|
+| `remotion` | typography, product/corporate, explainers, data viz, characters, anything with React layout | `motion-graphics` (any aspect), `product-demo` / `sprint-review` (16:9, config-driven) |
+| `html` | music/beat-driven, particles, generative, canvas/WebGL, seamless loops | `html-motion` |
+| `moviepy` | existing footage + AI clips, captioned shorts from stills | `concept-explainer-short` |
+| `ffmpeg` | trims, cut-downs, re-encodes of existing video | none (`tools/cutdown.py`, ffmpeg skill) |
+
+Skip Phase 0 when the user names a template.
+
 ### Phase 1: Setup
 
-**Template Selection:**
+**Template Selection** (only when the user wants to choose, or Phase 0 was skipped):
 ```
 Which template would you like to use?
 
@@ -162,7 +193,12 @@ Which template would you like to use?
 | Sprint Review | Internal demos, release videos | title, overview, demo, split-demo, summary, credits |
 | Product Demo | Marketing, launches, features | title, problem, solution, demo, feature, stats, cta |
 | Concept Explainer Short | Vertical 9:16 TikTok/Reels/Shorts explainers | hook, concept cards (Ideogram), b-roll (LTX), recap, cta |
+| Motion Graphics | Reels/Shorts/landscape promos, kinetic type, stats, launches (Remotion, any aspect) | hook, stat, list, cta (+ your own), beat-snapped transitions |
+| HTML Motion | Music-synced, particle/canvas/WebGL films, loops (seek(t) HTML + Playwright) | free-form timeline driven by a beat map |
 ```
+
+> **Motion Graphics and HTML Motion** are created with `tools/project.py new` (Phase 4) and
+> produced with the motion pipeline below ("Production Pipeline — motion films").
 
 > **Concept Explainer Short is Python-based** (moviepy, no Remotion/npm). Its
 > flow differs after scene planning: author `scenes.json` → generate visuals
@@ -262,6 +298,24 @@ Help refine:
 
 ### Phase 4: Project Creation
 
+**Motion Graphics / HTML Motion (and any template, for the scaffold):**
+
+```bash
+uv run tools/project.py new {name} --brief "<description>" --brand {brand} \
+    [--template motion-graphics|html-motion] [--format reels] [--duration 15] \
+    [--audience "..."] [--direction "..."] [--voiceover] [--approval]
+```
+
+It refuses an existing folder (projects are never overwritten), copies the template, applies the
+brand (Remotion: generates `src/config/brand.ts` + `brand-motion.json` from the brand's `motion`
+block; HTML: copies `brand.json`), sets the format, and writes `project.json`, `BRIEF.md`,
+`SCRIPT.md`, `STORYBOARD.md`, `TIMELINE.md` and `REPRODUCE.md` plus `out/{probe,previews,final,qa}`.
+`--approval` makes the final render wait for an approved preview. Then `npm install` in the
+project (Remotion templates) and continue with the motion pipeline.
+
+**Config-driven templates (sprint-review, product-demo, concept-explainer-short)** keep the
+steps below:
+
 1. **Copy template:**
    ```bash
    cp -r templates/{template}/ projects/{name}/
@@ -331,6 +385,42 @@ Which would you like to start with?
 
 ---
 
+## Production Pipeline — motion films
+
+The default for substantial work on `motion-graphics`, `html-motion` (and any Remotion film you
+animate by hand). Details live in the `motion-design` skill; this is the order.
+
+| # | Step | How |
+|---|------|-----|
+| 1 | Understand the brief | `BRIEF.md` (user's words, audience, platform, success criteria) |
+| 2 | Visual direction | one sentence: mood, palette, type, motion character → `BRIEF.md` |
+| 3 | Audience + platform | format from `lib/motion/tokens.json` (size, fps, safe area, max length) |
+| 4 | Engine | Phase 0 (`engine_select.py`) — already in `project.json.engine` |
+| 5 | Script + storyboard | `SCRIPT.md` (narration only), `STORYBOARD.md` (visual, motion, on-screen text, audio cue per beat) |
+| 6 | Scene timeline | `TIMELINE.md`; Remotion `src/config/film.ts`, HTML `film.html` (cuts on beats) |
+| 7 | Design system | brand → theme + motion tokens (`brand.json` `motion` block overrides easing/springs/stagger) |
+| 8 | Audio plan | music (`music_gen.py` / own track / `sfx_synth.py track`) → `beat_map.py --drop-at` → SFX by peak → VO (`edge_voice.py` free, `voiceover.py` paid: ask first) → `audio_mix.py` master −14 LUFS |
+| 9 | Build the animation | five-layer stack, token motion, `motion-design` rules |
+| 10 | Representative frames | Remotion `npx remotion still … --frame=N`; HTML `html_render.mjs probe --count 12` → `out/probe/` |
+| 11 | Inspect them | Read the PNGs; score the critique rubric (≥ 8 each) |
+| 12 | Fix defects | then re-probe only what changed |
+| 13 | Low-res preview | Remotion (motion-graphics) `./build.sh` (music → beat map → muted render → mix + mux → QA → record), other Remotion templates `npm run render:preview`; HTML `html_render.mjs draft` → `project.py next-output {name} preview` for the path |
+| 14 | Verify motion, timing, audio | `uv run tools/render_qa.py <preview> --format <fmt> --audio-ref <mix>`; contact sheet + evidence strips; `project.py record {name} <file> --kind preview --qa <report.json>` |
+| 15 | Approval gate | only if `approval.required`: show the preview and wait; `project.py approve {name} <file>` (until then `next-output … final` refuses) |
+| 16 | Final render | Remotion: render `--muted`, then `audio_mix.py mix.json --out … --mux silent.mp4 --mux-out final.mp4` (Remotion's own AAC lands 42.7 ms late; motion-graphics: `./build.sh final`); HTML `html_render.mjs render --audio mix.m4a` (subframe motion blur, AAC copied) → `out/final/<name>-vN.mp4` (`project.py next-output {name} final`) |
+| 17 | Final QA | `render_qa.py` (0 errors) + visual critique; `qc.py --render … --fix` if loudness is off |
+| 18 | Deliver | `project.py record {name} <final> --kind final --qa …` (phase → complete); give the video, `REPRODUCE.md`, the QA report |
+
+**Short path** (a sting, a single still, a quick social clip, a fix to an existing film):
+brief → build → probe stills → draft → `render_qa` → final. Skip storyboard/timeline docs, no
+approval gate unless asked. Never skip looking at frames or running `render_qa`.
+
+**Never** overwrite renders (versioned `-vN` names; the renderers refuse too), never spend paid
+credits (voice, music, image, GPU) without asking, and log each session with
+`uv run tools/project.py log {name} "<summary>"`.
+
+---
+
 ## CLAUDE.md Generation
 
 Generate/update the project's CLAUDE.md after any state change:
@@ -396,6 +486,11 @@ Update `phase` automatically based on state:
 | Voiceover generated | `audio` → `editing` |
 | User initiates render | `editing` → `rendering` |
 | Render complete | `rendering` → `complete` |
+
+Motion films: `project.py record` moves the phase (`editing` after a draft/preview, `complete`
+after a final whose QA report has 0 errors, `rendering` otherwise); `project.py approve` records
+the approval. With `approval.required`, `project.py next-output {name} final` refuses (exit 2)
+until a preview is approved.
 
 ---
 
