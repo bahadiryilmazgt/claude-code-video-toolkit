@@ -34,6 +34,8 @@ SELF_ROOT = HERE.parents[2]
 OUT = SELF_ROOT / "tests/integration/.out/test_e"
 checks: list[tuple[str, bool, str]] = []
 times: dict[str, float] = {}
+# paths of the machine this was built on; assembled from parts so this file does not match itself
+MACHINE_PATHS = re.compile("|".join(re.escape(x) for x in ("/tmp/" + "claude", "/home/" + "user/", "scratch" + "pad/")))
 ENV = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "PYTHONPATH")}
 
 
@@ -129,7 +131,7 @@ def main() -> int:
             is_comment = s.startswith(("#", "//", "*", "/*")) or '"description"' in s or '"$comment"' in s
             if re.search(r"claude-(remotion-skill|motion-design)", s) and not is_comment:
                 bad_import.append(f"{f}:{i}")
-            if re.search(r"/tmp/claude|/home/user/|scratchpad/", s):
+            if MACHINE_PATHS.search(s):
                 abs_paths.append(f"{f}:{i}")
     check("no runtime reference to claude-remotion-skill / claude-motion-design (attribution comments only)",
           not bad_import, ", ".join(bad_import[:5]) or f"{len(code)} code files scanned")
