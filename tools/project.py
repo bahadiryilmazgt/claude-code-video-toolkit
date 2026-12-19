@@ -33,7 +33,6 @@ import argparse
 import json
 import re
 import shutil
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -311,7 +310,7 @@ uv run tools/project.py record {p.name} projects/{p.name}/out/final/<file>.mp4 -
     print(json.dumps(info, indent=1) if a.json else
           f"created {p}\n  engine {engine}, template {template}, format {fmt}, brand {brand}"
           + (f" ({', '.join(brand_files)})" if brand_files else "") + "\n"
-          f"  next: fill BRIEF.md / SCRIPT.md / STORYBOARD.md, then build (see REPRODUCE.md)")
+          "  next: fill BRIEF.md / SCRIPT.md / STORYBOARD.md, then build (see REPRODUCE.md)")
     return 0
 
 
