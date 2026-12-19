@@ -384,8 +384,19 @@ def next_version(p: Path, kind: str, ext: str = ".mp4") -> tuple[Path, int]:
     return d / f"{stem}-v{v}{ext}", v
 
 
+def approval_pending(d: dict) -> bool:
+    ap = d.get("approval") or {}
+    return bool(ap.get("required")) and not ap.get("approvedPreview")
+
+
 def cmd_next(a: argparse.Namespace) -> int:
-    path, _ = next_version(pdir(a.name, Path(a.base)), a.kind, a.ext)
+    p = pdir(a.name, Path(a.base))
+    if a.kind == "final" and not a.force and (p / "project.json").exists() and approval_pending(load(p)):
+        print(f"Error: {p.name} needs an approved preview before the final render "
+              f"(show the preview, then: uv run tools/project.py approve {p.name} <preview>; "
+              f"--force skips the gate).", file=sys.stderr)
+        return 2
+    path, _ = next_version(p, a.kind, a.ext)
     print(path)
     return 0
 
@@ -412,6 +423,9 @@ def cmd_record(a: argparse.Namespace) -> int:
         rec["notes"] = a.notes
     d.setdefault("renders", []).append(rec)
     if a.kind == "final":
+        if approval_pending(d):
+            rec["unapproved"] = True
+            print("warning: final recorded without an approved preview (approval.required is set)", file=sys.stderr)
         d["phase"] = "complete" if rec.get("qa", {}).get("passed") else "rendering"
     elif PHASES.index(d.get("phase", "planning")) < PHASES.index("editing"):
         d["phase"] = "editing"
@@ -475,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
     nx.add_argument("name")
     nx.add_argument("kind", choices=["final", "draft", "preview", "probe"])
     nx.add_argument("--ext", default=".mp4")
+    nx.add_argument("--force", action="store_true", help="give a final path even if the approval gate is open")
     r = sub.add_parser("record")
     r.add_argument("name")
     r.add_argument("file")
