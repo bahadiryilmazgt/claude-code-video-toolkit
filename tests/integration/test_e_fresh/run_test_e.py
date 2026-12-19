@@ -36,6 +36,8 @@ checks: list[tuple[str, bool, str]] = []
 times: dict[str, float] = {}
 # paths of the machine this was built on; assembled from parts so this file does not match itself
 MACHINE_PATHS = re.compile("|".join(re.escape(x) for x in ("/tmp/" + "claude", "/home/" + "user/", "scratch" + "pad/")))
+SOURCE_USE = re.compile(r"github\.com/[^\s\"']*claude-(remotion-skill|motion-design)"
+                        r"|claude-(remotion-skill|motion-design)/[A-Za-z0-9_.-]+")
 ENV = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "PYTHONPATH")}
 
 
@@ -122,18 +124,19 @@ def main() -> int:
         return 1
 
     # ---- independence from the source repos and from this machine
-    code = sh("git ls-files '*.py' '*.ts' '*.tsx' '*.js' '*.mjs' '*.sh' '*.json'", tk).stdout.split()
+    code = sh("git ls-files '*.py' '*.ts' '*.tsx' '*.js' '*.mjs' '*.sh' '*.json' '*.html'", tk).stdout.split()
     bad_import, abs_paths = [], []
     for f in code:
         text = (tk / f).read_text(errors="ignore")
         for i, line in enumerate(text.splitlines(), 1):
             s = line.strip()
-            is_comment = s.startswith(("#", "//", "*", "/*")) or '"description"' in s or '"$comment"' in s
-            if re.search(r"claude-(remotion-skill|motion-design)", s) and not is_comment:
+            # a runtime dependency would be a clone URL or a path INTO a source repository;
+            # attribution text ("Adapted from claude-motion-design (render_template.py)") is fine
+            if SOURCE_USE.search(s):
                 bad_import.append(f"{f}:{i}")
             if MACHINE_PATHS.search(s):
                 abs_paths.append(f"{f}:{i}")
-    check("no runtime reference to claude-remotion-skill / claude-motion-design (attribution comments only)",
+    check("no runtime use of claude-remotion-skill / claude-motion-design (no clone URL or path into them; attribution text only)",
           not bad_import, ", ".join(bad_import[:5]) or f"{len(code)} code files scanned")
     check("no absolute path from the build machine in committed code", not abs_paths, ", ".join(abs_paths[:5]))
     check("neither source repository is present in the clone",
