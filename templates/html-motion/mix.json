@@ -1,0 +1,20 @@
+{
+  "$comment": "Cue sheet for tools/audio_mix.py. Paths are relative to this file. Word ticks land on the half-beats the headline words enter on, the riser ENDS on the drop, the impact peaks on it, pops on the chip beats.",
+  "duration": 8.0,
+  "fps": 30,
+  "music": { "file": "audio/music.wav", "gainDb": -3, "alignDrop": { "filmTime": 4.0, "beatmap": "beatmap.json" } },
+  "sfx": [
+    { "synth": "tick", "hit": 0.5, "gainDb": -16 },
+    { "synth": "tick", "hit": 0.75, "gainDb": -16 },
+    { "synth": "tick", "hit": 1.0, "gainDb": -16 },
+    { "synth": "tick", "hit": 1.25, "gainDb": -16 },
+    { "synth": "tick", "hit": 1.5, "gainDb": -16 },
+    { "synth": "riser", "hit": 4.0, "align": "end", "duration": 1.6, "gainDb": -12 },
+    { "synth": "whoosh", "hit": 3.85, "gainDb": -12 },
+    { "synth": "impact", "hit": 4.0, "gainDb": -5 },
+    { "synth": "pop", "hit": 4.5, "gainDb": -10 },
+    { "synth": "pop", "hit": 5.0, "gainDb": -10 },
+    { "synth": "pop", "hit": 5.5, "gainDb": -10 }
+  ],
+  "master": { "lufs": -14, "truePeak": -1.0 }
+}

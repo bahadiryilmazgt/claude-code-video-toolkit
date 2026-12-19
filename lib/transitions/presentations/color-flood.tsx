@@ -42,8 +42,14 @@ const ColorFloodPresentation: React.FC<TransitionPresentationComponentProps<Colo
   const p = presentationProgress;
 
   if (presentationDirection === 'exiting') {
+    // Once the flood covers the frame the entering scene owns the picture. Hide the
+    // exiting one (kept mounted): with transparent scenes over a shared background its
+    // full-frame flood would otherwise show through and vanish in one frame at the end.
+    if (p >= split) return <AbsoluteFill style={{ opacity: 0 }}>{children}</AbsoluteFill>;
     const fx = from.x * width;
     const fy = from.y * height;
+    // grow on inOut: the flood decelerates into the full cover and rests there for a few
+    // frames (the beat lands on a solid colour), instead of strobing through one frame
     const r = farthest(fx, fy, width, height) * EASE.inOut(Math.min(1, p / split));
     return (
       <AbsoluteFill>
@@ -58,7 +64,10 @@ const ColorFloodPresentation: React.FC<TransitionPresentationComponentProps<Colo
   const tx = to.x * width;
   const ty = to.y * height;
   const q = (p - split) / (1 - split);
-  const r = farthest(tx, ty, width, height) * (1 - EASE.in(q));
+  // Contract from exactly the farthest corner (no margin) on inOut: the last steps are
+  // small, because a transition's final frame has progress (n-1)/n, not 1, and an
+  // accelerating curve would leave a big disc to vanish in a single frame.
+  const r = (farthest(tx, ty, width, height) / 1.05) * (1 - EASE.inOut(q));
   return (
     <AbsoluteFill>
       {children}

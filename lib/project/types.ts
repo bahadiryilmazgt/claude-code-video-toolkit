@@ -15,6 +15,7 @@
 export type ProjectPhase =
   | 'planning'   // Scenes being defined, script being written
   | 'assets'     // Recording demos, gathering materials
+  | 'review'     // Scene-by-scene review / probe-frame inspection
   | 'audio'      // Generating voiceover, music
   | 'editing'    // Adjusting timing, config, previewing
   | 'rendering'  // Final output in progress
@@ -26,6 +27,7 @@ export type ProjectPhase =
 export const PHASE_DESCRIPTIONS: Record<ProjectPhase, string> = {
   planning: 'Planning scenes and writing script',
   assets: 'Recording demos and gathering assets',
+  review: 'Reviewing scenes and probe frames',
   audio: 'Generating voiceover and music',
   editing: 'Adjusting timing and previewing',
   rendering: 'Rendering final video',
@@ -175,6 +177,47 @@ export interface VideoProject {
 
   /** Session history for context */
   sessions: SessionEntry[];
+
+  // --- Unified workflow (tools/project.py, tools/engine_select.py). All optional:
+  // projects created before these fields existed stay valid.
+
+  /** Render engine chosen for the brief */
+  engine?: RenderEngine;
+  /** Delivery format name from lib/motion/tokens.json `formats` (reels, landscape, ...) */
+  format?: string;
+  /** The creative brief in the user's words, plus what the workflow derived from it */
+  brief?: ProjectBrief;
+  /** Every rendered output, versioned (nothing is overwritten) */
+  renders?: RenderRecord[];
+  /** Whether a preview must be approved before the final render */
+  approval?: { required: boolean; approvedPreview?: string; approvedAt?: string };
+}
+
+export type RenderEngine = 'remotion' | 'html' | 'moviepy' | 'ffmpeg';
+
+export interface ProjectBrief {
+  text: string;
+  audience?: string;
+  platform?: string;
+  durationSeconds?: number | null;
+  direction?: string;
+  /** tools/engine_select.py output (reasons, runner-up, scores) */
+  engineDecision?: Record<string, unknown>;
+}
+
+export interface RenderRecord {
+  /** probe = stills, draft = low-res preview, final = delivery master */
+  kind: 'probe' | 'draft' | 'preview' | 'final';
+  version: number;
+  /** path relative to the project */
+  file: string;
+  created: string;
+  engine?: RenderEngine;
+  /** html_render / remotion manifest, if any */
+  manifest?: string;
+  /** tools/render_qa.py summary */
+  qa?: { report: string; errors: number; warnings: number; passed: boolean };
+  notes?: string;
 }
 
 // ============================================================================

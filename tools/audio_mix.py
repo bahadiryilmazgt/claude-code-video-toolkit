@@ -25,8 +25,9 @@ Cue sheet (times in seconds; `frame` + top-level `fps` also accepted anywhere `a
 
 Rules (claude-motion-design): sound is placed by where it PEAKS, not where its file
 starts (a whoosh peaks ~0.2 s in, a riser at its end); the drop is found by band energy
-(tools/beat_map.py), never by trusting an auto grid; the master is normalised with two
-loudnorm passes to -14 LUFS integrated / -1 dBTP (YouTube/Instagram reference).
+(tools/beat_map.py), never by trusting an auto grid; the master is gain-staged into a
+4x-oversampled true-peak limiter, then the ENCODED file is measured and corrected until it
+sits at -14 LUFS integrated / -1 dBTP (YouTube/Instagram reference).
 
 `alignDrop` runs beat_map on the music (or reads `beatmap: <json>`), then starts the
 song at drop_in_song - filmTime; if that is negative, the music enters late instead.

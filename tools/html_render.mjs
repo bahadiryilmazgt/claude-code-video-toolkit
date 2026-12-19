@@ -112,7 +112,8 @@ function startServer(filmDir, port = 0) {
       if (!file.startsWith(base)) { res.writeHead(403).end(); return; }
       let target = file;
       if (fs.existsSync(target) && fs.statSync(target).isDirectory()) target = path.join(target, 'index.html');
-      if (!fs.existsSync(target)) { res.writeHead(404).end('not found'); return; }
+      // `?optional` (Motion.optional): a missing optional file is 204, not a 404 page error
+      if (!fs.existsSync(target)) { res.writeHead(url.searchParams.has('optional') ? 204 : 404).end(); return; }
       let body = fs.readFileSync(target);
       if (base === LIB && p === '/html-engine/motion.js') {
         body = Buffer.from(body.toString('utf8').replace('/*__MOTION_TOKENS__*/ null', tokens.trim()));
@@ -295,13 +296,21 @@ function encode(job, meta, out, audio) {
   ff(args);
 }
 
-function resolveAudio(opts, meta, film) {
+/**
+ * Audio to mux: --audio FILE (must exist), --audio none, or the film's declared
+ * FILM.audio. A declared track that does not exist yet (the mix comes later in the
+ * pipeline) renders silent with a warning instead of failing the render.
+ */
+function resolveAudio(opts, meta, film, warnings) {
   if (opts.audio === 'none') return null;
-  const a = typeof opts.audio === 'string' ? opts.audio : meta.audio;
+  const explicit = typeof opts.audio === 'string';
+  const a = explicit ? opts.audio : meta.audio;
   if (!a) return null;
-  const p = path.isAbsolute(a) ? a : (typeof opts.audio === 'string' ? path.resolve(a) : path.join(path.dirname(film), a));
-  if (!fs.existsSync(p)) throw new Error(`audio ${a} not found (pass --audio none to render silent)`);
-  return p;
+  const p = path.isAbsolute(a) ? a : (explicit ? path.resolve(a) : path.join(path.dirname(film), a));
+  if (fs.existsSync(p)) return p;
+  if (explicit) throw new Error(`audio ${a} not found`);
+  warnings.push(`film audio ${a} not found: rendered silent (mix it with tools/audio_mix.py, or pass --audio none)`);
+  return null;
 }
 
 // ---------------------------------------------------------------- commands
@@ -331,7 +340,9 @@ async function cmdVideo(mode, filmPath, opts) {
     const out = versioned(path.resolve(opts.out || outDefault), !!opts.overwrite);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     job.dir = fs.mkdtempSync(path.join(path.dirname(out), `.${path.basename(out)}.frames-`));
-    const audio = resolveAudio(opts, meta, film);
+    const audioWarnings = [];
+    const audio = resolveAudio(opts, meta, film, audioWarnings);
+    for (const w of audioWarnings) console.log(`  warning: ${w}`);
     console.log(`${mode}: ${path.basename(film)} ${meta.width}x${meta.height} ${fps} fps ${meta.duration}s, ` +
       `${job.subframes} subframe(s)${job.subframes > 1 ? ` on a ${job.shutter * 360}deg shutter` : ''}, ${job.workers} worker(s)` +
       `${job.cuts.length ? `, cuts ${job.cuts.join(', ')}` : ''}`);
@@ -340,13 +351,14 @@ async function cmdVideo(mode, filmPath, opts) {
     const tEnc = Date.now();
     encode(job, meta, out, audio);
     const encodeSeconds = (Date.now() - tEnc) / 1000;
-    // poster = frame 0 (what autoplay grids and thumbnails show before playback)
+    // poster = FILM.poster seconds (default frame 0: what autoplay grids and thumbnails
+    // show before playback, so design that frame or point the poster at a better one)
     const poster = out.replace(/\.mp4$/, '.poster.png');
-    if (!draft) fs.writeFileSync(poster, await capture(s.first.page, 0, meta, 'png'));
+    if (!draft) fs.writeFileSync(poster, await capture(s.first.page, Number(meta.poster) || 0, meta, 'png'));
     if (!opts.keep) fs.rmSync(job.dir, { recursive: true, force: true });
     const info = probeFrames(out);
     const expected = job.to - job.from;
-    const warnings = [];
+    const warnings = [...audioWarnings];
     if (!info || Number(info.nb_frames) !== expected) warnings.push(`frame count ${info && info.nb_frames} != expected ${expected}`);
     if (s.first.cssAnimations) warnings.push(`${s.first.cssAnimations} CSS animation(s) found and paused: drive all motion from seek(t)`);
     const manifest = {

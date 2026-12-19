@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "lib": [
+      "ES2020",
+      "DOM"
+    ],
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "react": [
+        "node_modules/@types/react"
+      ],
+      "react/*": [
+        "node_modules/@types/react/*"
+      ],
+      "remotion": [
+        "node_modules/remotion"
+      ],
+      "@remotion/transitions": [
+        "node_modules/@remotion/transitions"
+      ],
+      "@remotion/transitions/*": [
+        "node_modules/@remotion/transitions/dist/presentations/*"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*"
+  ]
+}

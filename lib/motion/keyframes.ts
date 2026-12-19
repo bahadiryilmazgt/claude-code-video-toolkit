@@ -100,11 +100,20 @@ export function cameraTrack(keys: CameraKey[], f: number): { zoom: number; x: nu
 }
 
 /**
- * Exponentially decaying punch on each hit frame (beat punches, impacts).
+ * Decaying punch on each hit frame (beat punches, impacts).
  * Returns the summed offset; `amount` per hit, `decay` frames to fall to ~37%.
+ * `attack` frames (default 1.5) ramp each hit in on an ease-out: a zero-length attack
+ * jumps the whole picture in one frame, which reads as a glitch rather than a hit.
  */
-export function punch(f: number, hits: number[], amount: number, decay = 6): number {
+export function punch(f: number, hits: number[], amount: number, decay = 6, attack = 1.5): number {
   let v = 0;
-  for (const h of hits) if (f >= h) v += amount * Math.exp(-(f - h) / decay);
+  for (const h of hits) {
+    const x = f - h;
+    if (x < 0) continue;
+    if (attack > 0 && x < attack) {
+      const u = x / attack;
+      v += amount * (1 - (1 - u) * (1 - u));
+    } else v += amount * Math.exp(-(x - attack) / decay);
+  }
   return v;
 }

@@ -7,6 +7,8 @@
  *            (the "masked text rise": translateY 110% -> 0 inside the mask)
  *  - 'blur'  fade + rise + de-blur (soft editorial look)
  *
+ * A newline in `text` forces a line break (control the rag instead of leaving an orphan).
+ *
  * One `hero` word can take the theme's primary colour (+ glow): the one-hero-colour
  * rule says only one element per frame wears it. Gaps between words are PX, not em
  * (em resolves against the parent's font size and collapses next to big type).
@@ -64,7 +66,13 @@ export const WordReveal: React.FC<WordRevealProps> = ({
   const { fps } = useVideoConfig();
   const m = useMotion();
   const theme = useTheme();
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = text.split(/[^\S\n]+|(?=\n)|(?<=\n)/).filter((w) => w && w !== ' ');
+  const breaks = new Set<number>();
+  const list: string[] = [];
+  for (const w of words) {
+    if (w === '\n') breaks.add(list.length);
+    else list.push(w);
+  }
   const per = perWordSec ?? m.tokens.stagger.word;
   const fontSize = typeof style?.fontSize === 'number' ? style.fontSize : undefined;
   const g = gap ?? (fontSize ? Math.round(fontSize * 0.26) : 16);
@@ -81,11 +89,12 @@ export const WordReveal: React.FC<WordRevealProps> = ({
         ...style,
       }}
     >
-      {words.map((word, i) => {
+      {list.map((word, i) => {
+        const lineBreak = breaks.has(i) && i > 0 ? <span key={`br${i}`} style={{ flexBasis: '100%', height: 0 }} /> : null;
         const p = spring({ frame: frame - (startSec + i * per) * fps, fps, config: m.spring(springName) });
         let out = 0;
         if (exitSec !== undefined) {
-          const e0 = exitSec * fps - exitLen + (words.length - 1 - i) * (per * fps * 0.4);
+          const e0 = exitSec * fps - exitLen + (list.length - 1 - i) * (per * fps * 0.4);
           out = interpolate(frame, [e0, e0 + exitLen * 0.7], [0, 1], {
             extrapolateLeft: 'clamp',
             extrapolateRight: 'clamp',
@@ -101,8 +110,9 @@ export const WordReveal: React.FC<WordRevealProps> = ({
           const y = (1 - p) * 110 + out * -110;
           const rot = (1 - q) * 6;
           return (
+            <React.Fragment key={i}>
+            {lineBreak}
             <span
-              key={i}
               style={{ display: 'inline-block', overflow: 'hidden', paddingBottom: '0.12em', marginBottom: '-0.12em', verticalAlign: 'top' }}
             >
               <span
@@ -117,12 +127,14 @@ export const WordReveal: React.FC<WordRevealProps> = ({
                 {word}
               </span>
             </span>
+            </React.Fragment>
           );
         }
         const blur = mode === 'blur' ? (1 - q) * 8 : 0;
         return (
+          <React.Fragment key={i}>
+          {lineBreak}
           <span
-            key={i}
             style={{
               display: 'inline-block',
               opacity: q * (1 - out),
@@ -134,6 +146,7 @@ export const WordReveal: React.FC<WordRevealProps> = ({
           >
             {word}
           </span>
+          </React.Fragment>
         );
       })}
     </div>

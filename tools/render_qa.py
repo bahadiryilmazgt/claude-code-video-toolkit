@@ -339,6 +339,7 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
 
     # --- pops vs cuts
     detected_cuts = []
+    instant: list[float] = []
     for i in range(1, n):
         nb = max(d[i - 1] if i > 1 else 0, d[i + 1] if i + 1 < n else 0, 0.3)
         if not (d[i] > POP_RATIO * nb and d[i] > POP_MIN):
@@ -351,12 +352,20 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
             detected_cuts.append(t(i))
         elif corr < 0.6 or d[i] > 25:
             detected_cuts.append(t(i))  # new picture: an (undeclared) hard cut, normal in edits
+        elif max(d[i - 1] if i > 1 else 0, d[i + 1] if i + 1 < n else 0) < FREEZE_EPS:
+            # nothing moves on either side: an instant state change on a still picture
+            # (counter tick, text swap, UI toggle, hit), not motion that skipped a step
+            instant.append(t(i))
         else:
             rep.add("warning", "visual", "animation pop: the picture jumps in one frame while nearby frames move smoothly",
                     frame=i, time=t(i), diff=round(float(d[i]), 2), neighbours=round(float(nb), 2), correlation=round(corr, 3))
             evidence.append(i)
             stats["pops"] += 1
     stats["cuts"] = detected_cuts
+    stats["instantChanges"] = len(instant)
+    if instant:
+        rep.add("info", "visual", f"{len(instant)} instant change(s) on a still picture (counter ticks, text swaps, hits) at "
+                + ", ".join(f"{x:.2f}s" for x in instant[:12]))
     undeclared = [c for c in detected_cuts if not any(abs(c - x) <= 1.5 / fps for x in cuts)]
     if detected_cuts:
         rep.add("info", "visual", f"{len(detected_cuts)} hard cut(s) at {', '.join(f'{c:.2f}s' for c in detected_cuts[:12])}"
@@ -374,22 +383,38 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
         # "fast" is relative to this video's own motion: a small object moving steadily
         # changes few pixels, so an absolute threshold would miss its freezes
         v_hi = max(0.5 * med_motion, 3 * FREEZE_EPS)
+        stepped: list[float] = []
         min_freeze = max(3, int(round(a.freeze_seconds * fps)))
         for s, e in runs(same):
             a0, b0 = s - 1, e  # frames a0..b0 are identical
             length = b0 - a0 + 1
             if a0 < 0 or black[a0:b0 + 1].all():
                 continue  # black runs are the black-frame check's business (fades, dips)
-            speed_in = float(d[max(1, a0 - 1):a0 + 1].mean()) if a0 >= 1 else 0.0
-            speed_out = float(d[b0 + 1:b0 + 3].mean()) if b0 + 1 < n else 0.0
+            # both frames on each side must move fast: a deceleration into a still
+            # (spring tail, ease-out) is a hold, not motion that stopped dead
+            speed_in = float(d[max(1, a0 - 1):a0 + 1].min()) if a0 >= 1 else 0.0
+            speed_out = float(d[b0 + 1:b0 + 3].min()) if b0 + 1 < n else 0.0
+            # other repeats right around this one = stepped motion by design (integer
+            # counter tail, ticker, 12/15 fps animation on 30), not a dropped frame/freeze
+            lo, hi = max(1, a0 - 5), min(n, b0 + 6)
+            repeats = int(same[lo:hi].sum()) - int(same[a0 + 1:b0 + 1].sum())
             declared = in_ranges(a0, holds) and in_ranges(b0, holds)
-            abrupt = speed_in > v_hi and speed_out > v_hi
+            # ...and not ramping: an eased stop decelerates (last step << the one before),
+            # an eased start accelerates out of the still
+            decel = a0 >= 2 and d[a0] < 0.35 * d[a0 - 1]
+            accel = b0 + 2 < n and d[b0 + 1] < 0.35 * d[b0 + 2]
+            abrupt = speed_in > v_hi and speed_out > v_hi and not decel and not accel
             if b0 == n - 1:
                 if length >= min_freeze:
                     rep.add("info", "visual", f"final hold of {length / fps:.2f}s", frame=int(a0), time=t(a0))
                 continue
+            if abrupt and repeats >= 2 and length < min_freeze:
+                stepped.append(t(a0))
+                continue
             if length <= 2:
-                if abrupt:
+                if abrupt and repeats >= 2:
+                    stepped.append(t(a0))
+                elif abrupt:
                     stats["duplicates"] += 1
                     rep.add("warning", "visual", "duplicated frame during fast motion (stutter/dropped frame)",
                             frame=int(a0), time=t(a0), speedIn=round(speed_in, 2), speedOut=round(speed_out, 2))
@@ -414,6 +439,9 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
             elif length >= min_freeze:
                 rep.add("info", "visual", f"hold of {length / fps:.2f}s (eased in and out)", frame=int(a0), time=t(a0))
             # shorter eased holds are normal motion design: no finding
+        if stepped:
+            rep.add("info", "visual", f"stepped motion (frames repeat in a regular pattern: counter, ticker or low-fps "
+                    f"animation) around {', '.join(f'{x:.2f}s' for x in stepped[:8])}")
 
     # --- loop seam
     if hints["loop"]:
