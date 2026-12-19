@@ -7,6 +7,8 @@
     "render": "remotion render MotionGraphics out/motion-graphics.mp4",
     "render:landscape": "remotion render MotionGraphicsLandscape out/motion-graphics-16x9.mp4",
     "render:preview": "remotion render MotionGraphics out/preview.mp4 --scale=0.5",
+    "build": "./build.sh final",
+    "build:preview": "./build.sh preview",
     "still": "remotion still MotionGraphics out/still.png --frame=45",
     "typecheck": "tsc --noEmit"
   },

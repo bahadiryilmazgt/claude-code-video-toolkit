@@ -143,7 +143,10 @@ stat, list, cta) are transparent layers in a `TransitionSeries` over a global `L
 background → grade → grain + vignette), so the background and grade run through transitions.
 Cuts snap to the beat (`beat` + `snapCutsToBeats` in `src/config/film.ts`, from a BPM or a
 `beat_map.py` map). Transitions: fade, slide, `colorFlood`, `whipPan`. BT.709 output.
-`npm run render:preview` for half-size drafts.
+`./build.sh` (half size) / `./build.sh final` runs music → beat map → **muted** render → mix +
+mux → `render_qa` → `project.py record`. Deliver that way: Remotion's own AAC track lands 42.7 ms
+late, the muxed mix is sample-aligned. `film.durationSeconds` pins the length when beat-snapped
+cuts drift. `npm run render:preview` for a quick look.
 
 ### html-motion
 A seek(t) HTML/Canvas film (`film.html`) rendered by `tools/html_render.mjs`: closed-form springs,
@@ -299,7 +302,8 @@ uv run tools/edge_voice.py --text "Merhaba" --voice tr-TR-EmelNeural --out vo.mp
 - **render_qa is a gate, not proof.** It catches defects with a signature (unintended black
   frames, one/two-frame flashes, pops, dead freezes, loop seams, clipping, loudness, A/V offset,
   spec). Intentional cuts/flashes/holds are declared (`--cuts/--flashes/--holds`, or read from the
-  HTML render manifest) and reported as info. It cannot judge design: always look at the frames.
+  HTML render manifest) and reported as info; deliberate beat punches go in `--hits`/`FILM.hits`.
+  It cannot judge design: always look at the frames.
   Exit 1 on errors; evidence strips land in `<video dir>/qa/<name>/`.
 - **The drop is measured, not assumed.** `beat_map.py` finds it by band energy; `--drop-at T` aligns
   the song so its drop lands at film time T (`alignment.songStart` / `musicDelay`).

@@ -32,6 +32,10 @@ sits at -14 LUFS integrated / -1 dBTP (YouTube/Instagram reference).
 `alignDrop` runs beat_map on the music (or reads `beatmap: <json>`), then starts the
 song at drop_in_song - filmTime; if that is negative, the music enters late instead.
 
+Adapted from claude-motion-design (skill/motion-design/scripts/audio_template.py, audio rules in
+SKILL.md) and claude-remotion-skill (kids-animation-pilot scripts/build_audio.py). MIT, see
+docs/unified/SOURCE_ATTRIBUTION.md.
+
 Free and offline: numpy + ffmpeg. `synth` SFX come from tools/sfx_synth.py.
 """
 from __future__ import annotations

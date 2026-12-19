@@ -46,4 +46,6 @@ poster PNG at `FILM.poster` seconds.
 - The drop comes from `beatmap.json` (`alignment.dropInFilm`), measured by band energy —
   never assume an auto grid's bar 1 is the drop.
 - Declare hard cuts in `cuts: [...]` so subframes never blend across them.
+- Declare deliberate one-frame jumps (beat punches, impact shakes) in `hits: [...]`: render_qa
+  reports them as hits instead of animation pops (a draft has no motion blur to soften them).
 - `mix.json` places each SFX by its measured peak (`hit`), risers by their end.

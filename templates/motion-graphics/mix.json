@@ -1,0 +1,13 @@
+{
+  "$comment": "Cue sheet for tools/audio_mix.py (paths relative to this file; times are film seconds). The default film (film.ts, 120 BPM, snapCutsToBeats) cuts at 3.0 s (colorFlood), 6.0 s (whipPan) and 9.0 s (fade) and ends at 11.8 s. The song's drop is aligned onto the first cut; the riser ENDS on it, the impact peaks on it, a whoosh peaks on the whip, a pop on the last cut. Change a scene and these times move: re-read the cuts (Studio timeline, or the render manifest) and move the cues with them.",
+  "duration": 11.8,
+  "fps": 30,
+  "music": { "file": "public/audio/music/music.wav", "gainDb": -3, "alignDrop": { "filmTime": 3.0, "beatmap": "public/audio/music/beatmap.json" } },
+  "sfx": [
+    { "synth": "riser", "hit": 3.0, "align": "end", "duration": 1.2, "gainDb": -12 },
+    { "synth": "impact", "hit": 3.0, "gainDb": -5 },
+    { "synth": "whoosh", "hit": 6.0, "gainDb": -10 },
+    { "synth": "pop", "hit": 9.0, "gainDb": -12 }
+  ],
+  "master": { "lufs": -14, "truePeak": -1.0 }
+}

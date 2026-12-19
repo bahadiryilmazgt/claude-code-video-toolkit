@@ -40,6 +40,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = ROOT / "projects"
 TEMPLATES = ROOT / "templates"
+# what a template implies when no brief or --engine/--format says otherwise
+TEMPLATE_ENGINE = {"html-motion": "html", "concept-explainer-short": "moviepy", "motion-graphics": "remotion",
+                   "product-demo": "remotion", "sprint-review": "remotion", "sprint-review-v2": "remotion",
+                   "ai-engineering-review": "remotion"}
+TEMPLATE_FORMAT = {"motion-graphics": "reels", "html-motion": "reels", "concept-explainer-short": "reels"}
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 PHASES = ["planning", "assets", "review", "audio", "editing", "rendering", "complete"]
@@ -192,9 +197,14 @@ def cmd_new(a: argparse.Namespace) -> int:
         ns = argparse.Namespace(platform=a.platform, duration=a.duration, engine=a.engine, music_sync=False,
                                 footage=False, character=False, data_viz=False, no_check=False)
         decision = engine_select.plan(a.brief, ns)
-    engine = a.engine or (decision["engine"] if decision else "remotion")
-    template = a.template or (decision["template"] if decision else "motion-graphics")
-    fmt = a.format or (decision["format"]["name"] if decision else ("reels" if engine == "html" else "landscape"))
+    template = a.template or (decision["template"] if decision else None)
+    # an explicit template decides the engine; otherwise the brief does; otherwise Remotion
+    engine = a.engine or TEMPLATE_ENGINE.get(template or "") or (decision["engine"] if decision else "remotion")
+    if not template and engine == "remotion":
+        template = "motion-graphics"
+    elif not template and engine == "html":
+        template = "html-motion"
+    fmt = a.format or (decision["format"]["name"] if decision else TEMPLATE_FORMAT.get(template or "", "reels" if engine == "html" else "landscape"))
     brand = a.brand or "default"
     if a.brand and not (BRANDS / a.brand / "brand.json").exists():
         print(f"Error: brand '{a.brand}' not found in brands/ "
@@ -270,7 +280,15 @@ def cmd_new(a: argparse.Namespace) -> int:
                "| Scene | Start (s) | End (s) | Frames | Anchor (VO line / beat / drop) |\n|---|---|---|---|---|\n")
     comp = {"motion-graphics": "MotionGraphics", "product-demo": "ProductDemo"}.get(template or "", "<Composition>")
     repro = {
-        "remotion": f"npm install\nnpx remotion still {comp} out/probe/frame.png --frame=30\n"
+        "remotion": (f"npm install\nnpx remotion still {comp} out/probe/frame.png --frame=30\n"
+                     "./build.sh            # music -> beat map -> silent render -> mix + mux -> QA (half size)\n"
+                     "./build.sh final      # full size, versioned, recorded\n"
+                     "# or by hand: render MUTED, then mux the mix (Remotion's own AAC lands 42.7 ms late)\n"
+                     f"npx remotion render {comp} out/final/{p.name}-v1.silent.mp4 --muted --crf=16\n"
+                     f"(cd ../.. && uv run tools/audio_mix.py projects/{p.name}/mix.json --out projects/{p.name}/public/audio/mix.m4a "
+                     f"--mux projects/{p.name}/out/final/{p.name}-v1.silent.mp4 --mux-out projects/{p.name}/out/final/{p.name}-v1.mp4)")
+                    if (TEMPLATES / (template or "") / "build.sh").exists() else
+                    f"npm install\nnpx remotion still {comp} out/probe/frame.png --frame=30\n"
                     f"npx remotion render {comp} out/previews/{p.name}-draft-v1.mp4 --scale=0.5\n"
                     f"npx remotion render {comp} out/final/{p.name}-v1.mp4 --crf=16",
         "html": "./build.sh            # music -> beat map -> mix -> draft -> final -> QA\n"

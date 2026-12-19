@@ -85,6 +85,9 @@
     title: 'html-motion', width: W, height: H, fps: FPS, duration: DUR,
     poster: 7.5,                        // thumbnail frame: the finished end card, not the empty first frame
     cuts: [DROP],                       // the scene swap happens under the full flood
+    // the camera punches on every kick after the drop: declared, so render_qa reports the one-frame
+    // jumps a blur-free draft shows there as hits (info), not as animation pops
+    hits: M.beatGrid(beatmap || { bpm: 120, offset: 0 }).beatsIn(0, DUR).filter((b) => b >= DROP - 1e-6),
     audio: 'audio/mix.m4a',             // muxed by the renderer when it exists
     beats: beatmap || { bpm: 120, offset: 0 },
     background: C.bgDark,

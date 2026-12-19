@@ -382,7 +382,7 @@ async function cmdVideo(mode, filmPath, opts) {
       elapsedSeconds: +((Date.now() - T0) / 1000).toFixed(2),
       chromium: s.version, node: process.version, chromiumArgs: [...BASE_ARGS, ...(opts.webgl ? WEBGL_ARGS : [])],
       toolkitCommit: gitCommit(), pageErrors: r.errors, warnings,
-      qaHints: { cuts: job.cuts, holds: meta.holds || [], flashes: meta.flashes || [], loop: !!meta.loop },
+      qaHints: { cuts: job.cuts, holds: meta.holds || [], flashes: meta.flashes || [], hits: meta.hits || [], loop: !!meta.loop },
     };
     fs.writeFileSync(out.replace(/\.mp4$/, '.render.json'), JSON.stringify(manifest, null, 1));
     console.log(`  -> ${manifest.output}  (${manifest.elapsedSeconds}s: capture ${manifest.captureSeconds}s, encode ${manifest.encodeSeconds}s; ` +

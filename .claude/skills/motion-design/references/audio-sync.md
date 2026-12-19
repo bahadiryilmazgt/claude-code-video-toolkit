@@ -23,6 +23,11 @@ uv run tools/beat_map.py song.mp3 --fps 30 --drop-at 4.0 --out beatmap.json --md
 - No track? `uv run tools/sfx_synth.py track --bpm 120 --duration 8 --drop-at 4 --style drive --out music.wav`
   (deterministic, with a `.beats.json` ground truth). Or `tools/music_gen.py` (ACE-Step).
 - Tempo character: 60–80 BPM regal, 90–110 smooth, 115–123 confident, > 125 hype.
+- The drop detector needs about a bar of loud-section context *before* the drop as well
+  (≈ 0.9 bar of lead-in): a song whose drop sits in its first second is reported as "no drop".
+  To land a drop early in the *film*, keep the song's own lead-in and align it instead
+  (`--drop-at 1.5` on a song that drops at 4.0 starts the song 2.5 s in). `sfx_synth track
+  --drop-at` below `--drop-bar` bars makes a pickup bar instead of failing.
 
 ## 2. SFX
 
@@ -85,6 +90,8 @@ short sentence and one voice before generating a whole script.
 - Visual hits land on the SFX peak; transitions: riser into the cut, impact on it.
 - Reveals may shift ≤ 0.15 s (small entrances ≤ 0.10 s) to snap onto a beat (`beats.snap`).
 - Captions light a word on its start frame, never before.
+- Remotion delivers its own AAC 42.7 ms late (see motion-patterns §12): render `--muted` and
+  `--mux` the mix; `html_render.mjs --audio` already stream-copies an AAC mix.
 - After mux, `render_qa.py --audio-ref mix.m4a` cross-correlates the delivered audio against the
   mix (offset in ms) and compares visual hits with audio onsets.
 

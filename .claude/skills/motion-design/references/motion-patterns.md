@@ -135,6 +135,17 @@ Mix outside Remotion with `tools/audio_mix.py` (drop alignment, SFX by peak, duc
 and play one file. Place visual hits from the same cue sheet times, so sound and picture share
 one source of truth.
 
+**Deliver muted + muxed.** Remotion 4.0.529 writes its AAC track 2048 samples (42.7 ms, more
+than a frame at 30 fps) late: the encoder's priming is not trimmed. Measured with the same mix as
+WAV and as M4A input; `render_qa --audio-ref` reports it as an A/V offset error. For delivery,
+render with `--muted` and put the mix on with
+`audio_mix.py mix.json --out mix.m4a --mux silent.mp4 --mux-out final.mp4` (the AAC mix is
+stream-copied: sample-aligned, and no second lossy pass lifts the true peak). The
+`motion-graphics` template's `build.sh` does exactly this. The `<Audio>` above stays for Studio.
+
+**Beat-snapped length.** Cuts snapped to a *measured* tempo (120.1 BPM, not 120) can move the
+film's end by a frame. `film.durationSeconds` pins the total; the last scene absorbs the drift.
+
 ## 13. Captions over footage
 
 `tools/captions.py` writes `<audio>.captions.json` (word timings aligned to the script) and

@@ -23,7 +23,7 @@ Checks
   assets     page errors / missing assets recorded in an html_render manifest
 
 Intent: a cut, flash, hold or stationary scene that is ON PURPOSE is reported as INFO
-when declared (--cuts/--holds/--flashes, or the html_render manifest's qaHints), and
+when declared (--cuts/--holds/--flashes/--hits, or the html_render manifest's qaHints), and
 heuristics classify the rest (fade vs abrupt, eased vs dead stop). These are pixel
 statistics on a downscaled greyscale copy: they catch what changes abruptly, not what
 looks wrong. A clean report is not proof of visual quality — look at the contact sheet
@@ -255,6 +255,7 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
     cuts = hints["cuts"]
     holds = hints["holds"]
     flashes_ok = hints["flashes"]
+    hits = hints.get("hits", [])
 
     mean = fr.mean(axis=(1, 2))
     p95 = np.percentile(fr.reshape(n, -1), 95, axis=1)
@@ -399,6 +400,7 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
     # --- pops vs cuts
     detected_cuts = []
     instant: list[float] = []
+    hit_pops: list[float] = []
     for i in range(1, n):
         nb = max(d[i - 1] if i > 1 else 0, d[i + 1] if i + 1 < n else 0, 0.3)
         if not (d[i] > POP_RATIO * nb and d[i] > POP_MIN):
@@ -419,6 +421,10 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
             # what jumped was not moving: the frames around it change elsewhere (a caption
             # fading in while a counter ticks). A pop is a MOVING element skipping ahead.
             instant.append(t(i))
+        elif near(i, hits):
+            # a declared hit (beat punch, impact shake): an instant jump on purpose. Motion
+            # blur smooths it in a final render; a draft without blur shows it as a pop.
+            hit_pops.append(t(i))
         else:
             rep.add("warning", "visual", "animation pop: the picture jumps in one frame while nearby frames move smoothly",
                     frame=i, time=t(i), diff=round(float(d[i]), 2), neighbours=round(float(nb), 2), correlation=round(corr, 3))
@@ -429,6 +435,10 @@ def check_visual(fr: np.ndarray, fps: float, a: argparse.Namespace, hints: dict,
     if stepped_changes:
         rep.add("info", "visual", f"{len(stepped_changes)} stepped in-place change(s) that look like a flash in pixel terms "
                 f"(counter digits returning to a similar shape) at {', '.join(f'{x:.2f}s' for x in stepped_changes[:8])}")
+    if hit_pops:
+        rep.add("info", "visual", f"{len(hit_pops)} one-frame jump(s) on declared hits (beat punches) at "
+                + ", ".join(f"{x:.2f}s" for x in hit_pops[:12]))
+    stats["hitJumps"] = len(hit_pops)
     if instant:
         rep.add("info", "visual", f"{len(instant)} instant change(s) of still elements (counter ticks, text swaps, hits) at "
                 + ", ".join(f"{x:.2f}s" for x in instant[:12]))
@@ -722,7 +732,8 @@ def evidence_strip(video: Path, frame: int, out: Path, width: int = 240) -> None
 # ----------------------------------------------------------------------------- main
 
 def load_hints(video: Path, a: argparse.Namespace, rep: Report) -> dict:
-    hints = {"cuts": parse_times(a.cuts), "holds": parse_ranges(a.holds), "flashes": parse_times(a.flashes), "loop": a.loop}
+    hints = {"cuts": parse_times(a.cuts), "holds": parse_ranges(a.holds), "flashes": parse_times(a.flashes),
+             "hits": parse_times(a.hits), "loop": a.loop}
     man = Path(a.manifest) if a.manifest else video.with_suffix(".render.json")
     if man.exists():
         try:
@@ -733,6 +744,7 @@ def load_hints(video: Path, a: argparse.Namespace, rep: Report) -> dict:
         hints["cuts"] += [c for c in q.get("cuts", []) if c not in hints["cuts"]]
         hints["holds"] += [tuple(h) for h in q.get("holds", [])]
         hints["flashes"] += q.get("flashes", [])
+        hints["hits"] += q.get("hits", [])
         hints["loop"] = hints["loop"] or bool(q.get("loop"))
         rep.data["manifest"] = str(man)
         errs = m.get("pageErrors") or []
@@ -797,6 +809,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cuts", help="intentional hard cuts, seconds: 2.0,4.5")
     ap.add_argument("--holds", help="intentional holds/stills, ranges: 3-4.5,8-9")
     ap.add_argument("--flashes", help="intentional flashes, seconds")
+    ap.add_argument("--hits", help="intentional one-frame jumps (beat punches, impact shakes), seconds")
     ap.add_argument("--loop", action="store_true", help="video must loop seamlessly (position + velocity)")
     ap.add_argument("--manifest", help="html_render manifest (default <video>.render.json if present)")
     ap.add_argument("--audio-ref", help="the mix the video should carry (A/V offset by cross-correlation)")

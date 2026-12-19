@@ -127,3 +127,5 @@ tests/integration/.out/
 
 # Integration test projects (tests/integration/*/run_test_*.py)
 .test-projects/
+# a symlinked node_modules (tests link one template's into another) is a file, not a dir
+node_modules

@@ -18,7 +18,7 @@ uv run tools/qc.py --project projects/<p> --render out/final/film-v1.mp4 --visua
 Exit code 1 on any error. Writes `<video dir>/qa/<name>/report.json`, a contact sheet and a
 3-frame evidence strip (red border) for every visual finding: **open the strips**.
 
-Hints: `--cuts`, `--holds`, `--flashes`, `--loop`. An `html_render` manifest
+Hints: `--cuts`, `--holds`, `--flashes`, `--hits` (beat punches, impact shakes), `--loop`. An `html_render` manifest
 (`<video>.render.json`) supplies them automatically; for Remotion pass the cuts the timeline
 reports (`buildTimeline().cuts`) when they are hard cuts.
 
@@ -29,9 +29,11 @@ reports (`buildTimeline().cuts`) when they are hard cuts.
 | black frames | error (between bright frames), warning (abrupt black), info (head, tail, dip, at a declared cut, frame 0) | mean luma < 12 and p95 < 24 at 144 px width | a very dark *designed* frame (night sky) can read as black; declare it as a cut/hold |
 | single- and two-frame flash | error unless declared | frame differs from both neighbours, which match each other | a deliberate one-frame strobe must be declared (`--flashes`) |
 | animation pop | warning | one diff ≥ 3× its neighbours and ≥ 2.0 while nearby frames move; hard cuts are recognised by low correlation across the jump | a fast but legitimate snap can trip it; read the strip |
-| instant change on a still picture | info | both neighbours static | counter ticks, text swaps, hits |
+| jump on a declared hit | info | a pop within 1.5 frames of a declared hit (`--hits`, `FILM.hits`) | a real glitch landing exactly on a hit is downgraded too |
+| instant change of still elements | info | both neighbours static, **or** the change is local (≤ 10% of the frame, < 20% overlap with what changes in the 2 frames around it), **or** in place (≥ 80% inside what changed in the previous 6 frames) | counter ticks, text swaps, hits; a moving element that jumps back into its own recent path reads as in-place and can be missed |
+| stepped in-place change that looks like a flash | info | a two-frame "flash" that is local, in place and has ≥ 2 repeated frames nearby (a counter stepping 146→147→147→148) | a real two-frame glitch inside an already-changing region of a stepped counter would be downgraded |
 | stepped motion | info | regular repeats (counter, ticker, low-fps source) | — |
-| freeze | error (stops dead and restarts mid-motion), warning (stops dead into a hold, or a duplicated frame in fast motion), info (eased hold, final hold, declared hold) | runs of diff < 0.08; speed in/out = min of 2 frames each side; deceleration/acceleration tests | a slow, nearly static drift can look frozen at 144 px |
+| freeze | error (stops dead and restarts mid-motion), warning (stops dead into a hold, or a duplicated frame in fast motion), info (eased hold, final hold, declared hold) | "same picture" = mean diff < 0.08, or < 0.05% of pixels changed by > 6 levels with diff < 0.24 (film grain alone gives ~0.08); speed in/out = min of 2 frames each side; deceleration/acceleration tests | a slow, nearly static drift can look frozen at 144 px |
 | loop seam | error | last→first diff vs median step (position) and motion into vs out of the seam (velocity) | only with `--loop` |
 | clipping | error / warning | ≥ 3 consecutive samples at full scale; flat-topped waveform windows after a lossy encoder | a square-wave synth reads as flat tops (warning) |
 | silence | warning | < −60 dB for ≥ `--silence-seconds` mid-video | intentional silence beats are flagged; judge them |
@@ -41,7 +43,13 @@ reports (`buildTimeline().cuts`) when they are hard cuts.
 | missing assets / page errors | error | html_render manifest | HTML engine only (Remotion fails the render instead) |
 
 Verified on deliberately broken fixtures (`tests/integration/test_c_qa/`): every planted defect
-found, every clean control clean. Treat warnings as "look at this", not "this is broken".
+found, every clean control clean (including a big stepped counter under grain, which the first
+version flagged 1 error + 3 warnings). Treat warnings as "look at this", not "this is broken".
+
+Limits worth knowing: changes below 6 grey levels per frame count as "no change", so a very slow
+fade reads as a hold (info), not a freeze; visual checks run at 144 px width, so one-pixel
+glitches are invisible to them; the checks have signatures, not taste — a perfectly smooth,
+ugly film passes. Always look at the contact sheet and the evidence strips.
 
 ## 2. Visual critique (mandatory for professional work)
 

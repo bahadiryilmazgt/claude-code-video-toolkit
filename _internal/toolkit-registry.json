@@ -1197,7 +1197,7 @@
     },
     "motion-graphics": {
       "path": "templates/motion-graphics/",
-      "description": "Token-driven Remotion film for any aspect: hook/stat/list/cta scenes over a global five-layer stack, beat-snapped transitions (fade, slide, colorFlood, whipPan), brand theme + motion overrides, BT.709",
+      "description": "Token-driven Remotion film for any aspect: hook/stat/list/cta scenes over a global five-layer stack, beat-snapped transitions (fade, slide, colorFlood, whipPan), brand theme + motion overrides, BT.709; mix.json + build.sh (music -> beat map -> muted render -> mix + mux -> QA -> record)",
       "stack": "remotion",
       "status": "beta",
       "created": "2026-12-19",

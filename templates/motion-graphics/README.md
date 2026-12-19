@@ -13,6 +13,8 @@ system:
 ```bash
 uv run tools/project.py new my-reel --template motion-graphics --brand house-tr
 cd projects/my-reel && npm install && npm run studio
+./build.sh          # music -> beat map -> silent render -> mix + mux -> render_qa (half size)
+./build.sh final    # the full-size, versioned final
 ```
 
 or let the brief choose the engine and template:

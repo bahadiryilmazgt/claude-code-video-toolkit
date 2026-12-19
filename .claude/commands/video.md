@@ -404,10 +404,10 @@ animate by hand). Details live in the `motion-design` skill; this is the order.
 | 10 | Representative frames | Remotion `npx remotion still … --frame=N`; HTML `html_render.mjs probe --count 12` → `out/probe/` |
 | 11 | Inspect them | Read the PNGs; score the critique rubric (≥ 8 each) |
 | 12 | Fix defects | then re-probe only what changed |
-| 13 | Low-res preview | Remotion `npm run render:preview`; HTML `html_render.mjs draft` → `project.py next-output {name} preview` for the path |
+| 13 | Low-res preview | Remotion (motion-graphics) `./build.sh` (music → beat map → muted render → mix + mux → QA → record), other Remotion templates `npm run render:preview`; HTML `html_render.mjs draft` → `project.py next-output {name} preview` for the path |
 | 14 | Verify motion, timing, audio | `uv run tools/render_qa.py <preview> --format <fmt> --audio-ref <mix>`; contact sheet + evidence strips; `project.py record {name} <file> --kind preview --qa <report.json>` |
 | 15 | Approval gate | only if `approval.required`: show the preview and wait; `project.py approve {name} <file>` (until then `next-output … final` refuses) |
-| 16 | Final render | Remotion `npm run render`; HTML `html_render.mjs render` (subframe motion blur) → `out/final/<name>-vN.mp4` (`project.py next-output {name} final`) |
+| 16 | Final render | Remotion: render `--muted`, then `audio_mix.py mix.json --out … --mux silent.mp4 --mux-out final.mp4` (Remotion's own AAC lands 42.7 ms late; motion-graphics: `./build.sh final`); HTML `html_render.mjs render --audio mix.m4a` (subframe motion blur, AAC copied) → `out/final/<name>-vN.mp4` (`project.py next-output {name} final`) |
 | 17 | Final QA | `render_qa.py` (0 errors) + visual critique; `qc.py --render … --fix` if loudness is off |
 | 18 | Deliver | `project.py record {name} <final> --kind final --qa …` (phase → complete); give the video, `REPRODUCE.md`, the QA report |
 
