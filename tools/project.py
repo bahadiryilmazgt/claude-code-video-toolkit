@@ -373,7 +373,8 @@ def cmd_list(a: argparse.Namespace) -> int:
     rows.sort(key=lambda r: r.get("updated") or "", reverse=True)
     if a.json:
         print(json.dumps(rows, indent=1))
-    elif not rows:
+        return 0
+    if not rows:
         print("no projects (uv run tools/project.py new <name> --brief \"...\")")
     for r in rows:
         print(f"  {r['name']:<28} {r['phase']:<10} {str(r['engine']):<9} {str(r['format']):<10} renders {r['renders']}  "

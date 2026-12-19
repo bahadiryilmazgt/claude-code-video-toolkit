@@ -234,8 +234,9 @@ def main() -> int:
     ht = hq.get("technical", {})
     check("HTML draft: render_qa 0 errors / 0 warnings, H.264 BT.709, A/V 0 ms",
           hq.get("errors") == 0 and hq.get("warnings") == 0 and ht.get("codec") == "h264" and ht.get("colorSpace") == "bt709"
-          and abs((hq.get("sync") or {}).get("offsetVsRefMs") or 99) <= 34,
-          f"{hq.get('errors')} errors, {hq.get('warnings')} warnings; {ht.get('width')}x{ht.get('height')} {ht.get('duration')} s; "
+          and (hq.get("sync") or {}).get("offsetVsRefMs") is not None and abs(hq["sync"]["offsetVsRefMs"]) <= 34,
+          f"{hq.get('errors')} errors, {hq.get('warnings')} warnings; {ht.get('width')}x{ht.get('height')} {ht.get('duration')} s "
+          f"{ht.get('codec')} {ht.get('colorSpace')}; "
           f"A/V {(hq.get('sync') or {}).get('offsetVsRefMs')} ms")
     if (qd / "contact_sheet.png").exists():
         shutil.copy(qd / "contact_sheet.png", OUT / "html_contact.png")
